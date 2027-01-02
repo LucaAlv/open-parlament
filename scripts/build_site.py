@@ -5145,6 +5145,8 @@ class SittingRows:
     acquired: Mapping[str, Sequence[site_store.Acquired]] = field(default_factory=dict)
     #: Protocol id -> its roll-call votes, counted.
     vote_counts: Mapping[str, votes_feature.SittingVoteCount] = field(default_factory=dict)
+    #: The Sitzungen whose search for roll-call votes is finished, by protocol id.
+    votes_complete: frozenset[str] = frozenset()
     #: The Zusammenschlüsse, most seats first (``site_store.seat_order``).
     seat_order: tuple[str, ...] = ()
     #: agenda_items.id -> Sitzung and place in it (``site_store.agenda_places``).
@@ -5167,10 +5169,13 @@ def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
     with contextlib.closing(facts.open_readonly(database_path)) as conn:
         sittings = tuple(site_store.sittings(conn))
         catalog = facts.stored_sitting_catalog(conn)
+        acquired = site_store.acquisitions(conn)
         return SittingRows(
             sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.listed_numbers(conn)), tuple(site_store.coverage_exclusions(conn)),
-            build_sitting_coverage(sittings, catalog, today), site_store.by_component(site_store.acquisitions(conn)),
-            votes_feature.sitting_vote_counts(conn), tuple(site_store.seat_order(conn)), site_store.agenda_places(conn))
+            build_sitting_coverage(sittings, catalog, today), site_store.by_component(acquired),
+            votes_feature.sitting_vote_counts(conn),
+            frozenset(number for number, row in acquired.items() if "votes" in row and row["votes"].shown_state == "complete"),
+            tuple(site_store.seat_order(conn)), site_store.agenda_places(conn))
 
 
 class StoredDossiers(Mapping[str, dossier_page.Stored]):
@@ -5384,7 +5389,8 @@ def render_site(
         file=sys.stderr,
     )
     # The archive reads the store, not the reports (A4 slice 1).
-    votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), rows.newest)
+    archive = votes_archive_rows(database_path)
+    votes_output = write_votes_archive_page(output_dir, archive, rows.newest)
     print(f"abstimmungen: {votes_output['count']} im Archiv", file=sys.stderr)
     write_analysen_pages(output_dir, manifest, rows.seat_order, rows.agenda_places)
     # Pages the site no longer builds: an output directory rendered before the
@@ -5424,10 +5430,14 @@ def render_site(
     week_entries = stored_entries(output_dir, database_path, entries)
     pulse_path.write_text(
         puls.page(
-            week_entries, database_href=database_href, features=features, today=today, week=week,
+            week_entries, features=features, today=today, week=week,
             sitzungskalender_cache=calendar,
             coverage=rows.coverage,
             vote_counts=rows.vote_counts,
+            votes_complete=rows.votes_complete,
+            newest_vote=votes_feature.newest_vote(archive),
+            seat_order=rows.seat_order,
+            newest=rows.newest,
         ),
         encoding="utf-8",
     )

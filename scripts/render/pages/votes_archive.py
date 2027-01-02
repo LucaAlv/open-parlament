@@ -7,7 +7,7 @@ from typing import Any, Mapping, Sequence
 
 import politikfelder
 from features import votes as votes_feature
-from render_html import format_count, format_date
+from render_html import format_count
 
 from .. import shell
 from ..components.controls import button, button_row
@@ -121,7 +121,7 @@ def _row(row: Mapping[str, Any]) -> Row:
     if row["abweichler"] is not None:
         data["data-abweichler"] = row["abweichler"]
     return Row(
-        date=vote["date"][:10] if format_date(vote.get("date")) else None,  # format_date reads the day alone
+        date=votes_feature.vote_day(vote),
         title=vote.get("title") or vote.get("topic") or "Ohne Titel",
         target=href(row["href"]) if row["href"] else None,
         details=_details(row),

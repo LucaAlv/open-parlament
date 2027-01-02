@@ -118,12 +118,19 @@ _SHARE = Template(
     '<div {state} data-component="share">{name}<p class="share-text">{text}</p>'
     '<div class="share-line" aria-hidden="true"><i style="--n:{value};--of:{of}"></i></div></div>',
 )
+_WHO_SPOKE = Template("items", '<ul class="who-spoke" role="list" aria-label="Wer sprach" data-component="fraktion-counts">{items}</ul>')
+_SPOKE = Template("name count", "<li>{name} <b>{count}</b></li>")
 _SHARE_NAME = Template("name", '<p class="share-name">{name}</p>')
 
 
 def fraktion_name(name: str, *, large: bool = False) -> Html:
     """A Fraktion's colour as a bar, always beside its name."""
     return _FRAKTION.render(state=attrs({"class": f"frak {'frak-large ' if large else ''}f-{fraktion_slug(name)}"}), name=name)
+
+
+def fraktion_counts(counts: Iterable[tuple[str, int]]) -> Html:
+    """Who spoke how often in one debate, in one line that wraps: bar, name, count."""
+    return _WHO_SPOKE.render(items=join(_SPOKE.render(name=fraktion_name(name), count=format_int(count)) for name, count in counts))
 
 
 def tally(fraktion: str, count: int, singular: str, plural: str, *, scale: int = 1) -> Html:

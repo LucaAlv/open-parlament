@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import html
 import io
 import json
 import os
@@ -12,7 +11,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from unittest import mock
@@ -20,6 +19,7 @@ from unittest import mock
 import _support  # noqa: F401
 import build_demo_site as demo
 import build_site as site
+from _render_page import parse
 from render.pages import puls as puls_page
 import publication_state as publication
 import render_html as pulse_html
@@ -88,19 +88,18 @@ class PayloadTests(unittest.TestCase):
         entries = radar_week()
         payload = build(entries)
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-            markup = puls_page.page(entries, database_href=None, features=page_tests.all_selection(), today=date(2026, 9, 15))
-        page_rows = markup.split('<li class="radar-row"')[1:]
+            markup = puls_page.page(entries, features=page_tests.all_selection(), today=date(2026, 9, 15))
+        page_rows = parse(markup).one("section", id="themen").all("li", class_="vrow")
         week = payload["weeks"][0]
         self.assertEqual(week["week"], "2026-W24")
         self.assertEqual(len(page_rows), len(week["rows"]))
         for page_row, row in zip(page_rows, week["rows"]):
-            main = re.search(r'<div class="radar-main">(.*?)</div>', page_row, re.S).group(1)
-            self.assertIn(f'href="{row["href"]}"', main)
-            shown = [html.unescape(t) for t in re.findall(r'class="radar-(?:title|group-title)">(?:<a[^>]*>)?([^<]+)', main)]
-            self.assertEqual(shown[0], row["lead_title"] if not row["equal_weight"] else row["titles"][0])
+            self.assertEqual(page_row.one("h3").one("a")["href"], row["href"])
             if row["equal_weight"]:
-                self.assertEqual(shown, row["titles"][:3])
-            self.assertIn(f'{row["speech_count"]} Rede', page_row)
+                self.assertEqual([title.text() for title in page_row.one(data_component="prose").all("li")][:3], row["titles"][:3])
+            else:
+                self.assertEqual(page_row.one("h3").text(), row["lead_title"])
+            self.assertIn(f'{row["speech_count"]} Rede', page_row.text())
 
     # Value: protects=only named fields reach the file: no Counter, item, stats or speaker object; fails_when=a key outside the schema or a non-JSON type appears at any level; why_new=rows carry whole items and Counter objects that must never be dumped; seam=build_payload; no_claim=values
     def test_whitelist_projection(self) -> None:

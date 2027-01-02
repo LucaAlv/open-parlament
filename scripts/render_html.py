@@ -712,7 +712,7 @@ def global_header_styles() -> str:
     :root[data-theme="dark"] :is(
       .site-nav a, .site-nav summary, .theme-toggle,
       .button, .btn, .dev-toggle,
-      .page-actions a, .session-links a,
+      .session-links a,
       .feature-link, .doc-link, .top-jump
     ) {
       background:var(--panel) !important;
@@ -735,10 +735,10 @@ def global_header_styles() -> str:
     }
     :root[data-theme="dark"] :is(
       .metric, .download-panel, .summary-band div, .panel, .table-card,
-      .filter, .sample-table, details, .top-card, .radar,
+      .filter, .sample-table, details, .top-card,
       aside, .session-llm-summary, .llm-summary, .source-strip,
       .api-overview, .api-json, .speech-card, .table-nav a,
-      .week-compare, .week-metric, .vote-panel, .latest, .follow-summary
+      .vote-panel, .latest, .follow-summary
     ) {
       background:var(--panel) !important;
       border-color:var(--line) !important;
@@ -748,7 +748,7 @@ def global_header_styles() -> str:
     :root[data-theme="dark"] .vote-panel .vote-head h3 { color:var(--teal); }
     :root[data-theme="dark"] :is(
       .badge, .summary-count, .session-summary-sources a,
-      .session-summary-sources span, .radar-receipts a, .radar-receipts span,
+      .session-summary-sources span,
       .empty, .filter input, .filter-field input, .filter-field select,
       .session-links a, .source-actions a, .no-results
     ) {
@@ -761,8 +761,7 @@ def global_header_styles() -> str:
       .llm-summary > p, .summary-sources p, .speech-text,
       .speaker-row span, .position-list span, .doc-list span,
       .activity-list span, .people-list span, .feature-state,
-      .aw-profile, .table-head strong, .settings-switch-text strong, .settings-panel-head strong,
-      .radar-title, .radar-group-title, .radar-share strong, .radar-also, .week-text, .week-facts
+      .aw-profile, .table-head strong, .settings-switch-text strong, .settings-panel-head strong
     ) {
       color:var(--ink) !important;
     }
@@ -772,9 +771,6 @@ def global_header_styles() -> str:
       .speaker-row em, .position-list em, .doc-list em,
       .activity-list em, .people-list em, .summary-sources span,
       .session-summary-note, .ranking-empty,
-      .week-card h3, .week-label, .week-note, .week-sub,
-      .week-metric span, .week-metric-foot em, .week-trace em,
-      .radar-siblings, .radar-trace, .radar-legend, .radar-share small,
       .vote-context-head, .vote-context-gap, .vote-abweichler-none
     ) {
       color:var(--muted) !important;
@@ -784,40 +780,18 @@ def global_header_styles() -> str:
       border-color:var(--warning-line) !important;
       color:var(--warning-ink) !important;
     }
-    :root[data-theme="dark"] :is(.bar, .stack, .vote-stack, .week-bar, .week-spark, .radar-bar, .who-stack) {
+    :root[data-theme="dark"] :is(.bar, .stack, .vote-stack) {
       background:var(--surface-3) !important;
     }
-    :root[data-theme="dark"] .who-stack { outline:1px solid var(--line); }
     :root[data-theme="dark"] :is(
       .table-head, th, td, .ranking-note, .attention-row,
       .session-summary-item, .summary-sources li, .member-votes,
       .position-list li, .doc-list li, .activity-list li,
       .people-list li, .people-section, .raw-top-api,
       .dev-top-details, .speech-section, details pre,
-      .settings-item, .settings-panel-head, .settings-panel-foot,
-      .week-head, .week-row.return-row, .radar-row, .radar-summary
+      .settings-item, .settings-panel-head, .settings-panel-foot
     ) {
       border-color:var(--line) !important;
-    }
-    :root[data-theme="dark"] .radar-row a { color:var(--ink) !important; }
-    :root[data-theme="dark"] .radar-row .eyebrow a { color:var(--muted) !important; }
-    :root[data-theme="dark"] .radar-badge { color:var(--amber) !important; border-color:var(--amber) !important; }
-    :root[data-theme="dark"] .week-card {
-      background:var(--surface-2) !important;
-      border-color:var(--line) !important;
-      color:var(--ink) !important;
-    }
-    :root[data-theme="dark"] .week-card strong,
-    :root[data-theme="dark"] .week-metric strong { color:var(--ink) !important; }
-    :root[data-theme="dark"] a.week-label:hover,
-    :root[data-theme="dark"] a.week-label:focus-visible,
-    :root[data-theme="dark"] .week-note a:hover,
-    :root[data-theme="dark"] .week-note a:focus-visible { color:var(--ink) !important; }
-    :root[data-theme="dark"] a.week-label[data-tip]::after {
-      background:var(--surface-3);
-      color:var(--ink);
-      border:1px solid var(--line);
-      box-shadow:0 4px 14px rgba(0,0,0,.45);
     }
     :root[data-theme="dark"] .method-list strong { color:var(--ink) !important; }
     :root[data-theme="dark"] .method-list li:target { background:var(--blue-soft) !important; }
@@ -1211,22 +1185,13 @@ def item_stats(item: dict[str, Any], protocol: dict[str, Any] | None = None) -> 
 RADAR_ROWS = 5
 RADAR_ROWS_MAX = 8
 RADAR_TITLE_CHARS = 120
-RADAR_SUMMARY_CHARS = 280
 RADAR_RECEIPTS = 4
 RADAR_SIBLINGS = 3
-RADAR_TOOLTIP_TITLES = 10
 
 # Question formats are never ranked as a topic: "Befragung der Bundesregierung"
 # alone would top most sitting weeks and say nothing about the week's subjects.
 # Their Fragen and Antworten are Beiträge, not Reden (speech_kinds.py); only the
 # opening reports of a Befragung are Reden and stay in the week's speech total.
-
-# Short fraktion labels for the radar legend only; the raw string stays in every
-# title attribute and in render_share_shift.
-PARTY_SHORT = {
-    "BÜNDNIS 90/DIE GRÜNEN": "Grüne",
-    "Die Linke": "Linke",
-}
 
 WEEKDAY_SHORT = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 
@@ -1458,7 +1423,7 @@ def vorgang_occurrences(
             report = entry.get("report") or {}
             protocol = _entry_protocol(entry)
             base = {"week": week, "label": weekly.week_label(week), "dokumentnummer": protocol.get("dokumentnummer"),
-                    "page_path": entry.get("page_path")}
+                    "page_path": entry.get("page_path"), "datum": protocol.get("datum")}
             for item in report.get("agenda_items") or []:
                 add(with_twins((item.get("api") or {}).get("positions") or []),
                     {**base, "index": source_index(item.get("index"))})
@@ -1562,22 +1527,6 @@ def sitting_number(entry: dict[str, Any]) -> str:
         return document
     page_path = entry.get("page_path")
     return Path(page_path).stem if page_path else ""
-
-
-def sparkline_cut_legend(points: list[dict[str, Any]]) -> str:
-    """The legend of the cut marks render_sparkline() draws on ``points``: one
-    line for dashed caps (the Reden DIP lists after a cut; "soweit DIP sie
-    zählt" when one is a floor), one for dashed outlines (a count that is open).
-    Empty when no mark is drawn."""
-    caps = [point for point in points if point.get("cut_reden")]
-    outlines = [point for point in points if point.get("cut_open") and not point.get("cut_reden")]
-    lines = []
-    if caps:
-        floor = any(point.get("cut_open") for point in caps)
-        lines.append("Gestrichelt: die fehlenden Reden" + (", soweit DIP sie zählt." if floor else "."))
-    if outlines:
-        lines.append("Gestrichelt umrandet: Wochen, in denen offen ist, wie viele fehlen.")
-    return " ".join(lines)
 
 
 def _parse_datum(datum: Any) -> date | None:
@@ -2079,8 +2028,7 @@ def type_label(identity: dict[str, Any]) -> str:
     """"Gesetzgebung · 1. Beratung · mit 2 Anträgen" and friends.
 
     Counts are over procedures, never over titles. Unknown or mixed remainders use
-    the type-neutral "Vorlagen"; the types themselves go into the element's title
-    attribute by the caller.
+    the type-neutral "Vorlagen".
     """
     # DIP names some Vorgänge, an Aktuelle Stunde among them, alike in type and position.
     parts = list(dict.fromkeys([identity.get("lead_type") or "", identity.get("lead_position") or ""]))
@@ -2302,168 +2250,11 @@ def render_party_stack(
     return f'<div class="{class_name}">{"".join(parts)}</div>'
 
 
-# Week-comparison markup. Same technique as render_party_stack above: plain divs
-# with an inline width or height percentage, no chart library and no SVG, because
-# the only script this site ships is the handful of inline blocks it emits itself.
-
-
-def render_delta(value: float | None, unit: str = "%", digits: int = 1) -> str:
-    """An up/down/flat delta chip. `None` means "no basis to compare"."""
-    if value is None:
-        return '<span class="week-delta flat">n/a</span>'
-    rounded = round(value, digits)
-    if rounded == 0:
-        return '<span class="week-delta flat">&plusmn;0</span>'
-    direction = "up" if rounded > 0 else "down"
-    arrow = "&#9650;" if rounded > 0 else "&#9660;"
-    sign = "+" if rounded > 0 else "&minus;"
-    number = f"{abs(rounded):.{digits}f}".replace(".", ",")
-    return f'<span class="week-delta {direction}">{arrow} {sign}{number}&nbsp;{esc(unit)}</span>'
-
-
-#: The sparkline's accessible name, pointing to the table render_sparkline_table() builds.
-SPARKLINE_LABEL = ("Reden je Woche mit Dossier als Säulen; die Werte stehen in der Tabelle „Verlauf als Tabelle“ "
-                   "unter dem Diagramm.")
-
-
-def render_sparkline(points: list[dict[str, Any]]) -> str:
-    """A CSS micro bar chart of the stored Reden per sitting week. A week with a
-    cut sitting (week_sparkline_points) gets a dashed cap on its bar, as tall as
-    the Reden DIP lists after the cut on the bars' scale, up to the track's top;
-    where that count is open (a floor of zero) the bar is outlined instead. No
-    bar's figure moves. The chart is an image whose values are in
-    render_sparkline_table()."""
-    if not points:
-        return '<div class="week-spark empty"></div>'
-    values = [max(0, int(point.get("value") or 0)) for point in points]
-    gaps = [max(0, int(point.get("cut_reden", 0))) for point in points]  # a point with no key has no cut
-    peak = max(value + gap for value, gap in zip(values, gaps)) or 1
-    weeks = []
-    for point, value, gap in zip(points, values, gaps):
-        height = max(6.0, value / peak * 100)
-        cap = f'<span class="spark-gap" style="height:{min(gap / peak * 100, 100 - height):.1f}%"></span>' if gap else ""
-        bar_class = "spark-bar open" if point.get("cut_open") and not gap else "spark-bar"
-        weeks.append(f'<span class="spark-week">{cap}<span class="{bar_class}" style="height:{height:.1f}%"></span></span>')
-    return f'<div class="week-spark" role="img" aria-label="{esc(SPARKLINE_LABEL)}">{"".join(weeks)}</div>'
-
-
-def _sparkline_missing_cell(point: dict[str, Any]) -> str:
-    """A week's Reden DIP lists after its cuts, as render_sparkline() marks them:
-    "–" without a cut sitting, the count, "mindestens N" for a floor, "Anzahl
-    offen" for a floor of zero."""
-    if not point["cut_sittings"]:
-        return "–"
-    if point["cut_open"]:
-        return f"mindestens {format_int(point['cut_reden'])}" if point["cut_reden"] else "Anzahl offen"
-    return format_int(point["cut_reden"])
-
-
-def render_sparkline_table(points: list[dict[str, Any]]) -> str:
-    """The values of render_sparkline() as a collapsed table, oldest week first:
-    each week's stored Reden and, when a plotted week holds a cut sitting, the
-    Reden DIP lists after its cuts and every cut sitting of it. The table sits in
-    a focusable, named .spark-table-scroll region (a div, never a section), so a
-    table wider than a phone scrolls there, not the page. Empty without points
-    (week_sparkline_points)."""
-    if not points:
-        return ""
-    cut = any(point["cut_sittings"] for point in points)
-    head = '<th scope="col">Woche</th><th scope="col" class="num">Reden</th>'
-    if cut:
-        head += '<th scope="col" class="num">Laut DIP fehlende Reden</th><th scope="col">Vorzeitig endende Protokolldateien</th>'
-    rows = []
-    for point in points:
-        cells = f'<th scope="row">{esc(point["label"])}</th><td class="num">{format_int(int(point["value"]))}</td>'
-        if cut:
-            cells += (f'<td class="num">{esc(_sparkline_missing_cell(point))}</td>'
-                      f'<td>{esc(", ".join(point["cut_sittings"]) or "–")}</td>')
-        rows.append(f"<tr>{cells}</tr>")
-    summary = f'Verlauf als Tabelle ({format_count(len(points), "Woche mit Dossier", "Wochen mit Dossier")})'
-    return (f'<details class="spark-table"><summary>{esc(summary)}</summary>'
-            '<div class="spark-table-scroll" tabindex="0" role="region" aria-label="Verlauf als Tabelle">'
-            f'<table aria-label="Reden je Woche mit Dossier"><thead><tr>{head}</tr></thead>'
-            f'<tbody>{"".join(rows)}</tbody></table></div></details>')
-
-
 #: The Redeanteil rows outside the Zusammenschlüsse (CONTEXT.md, Redeanteil je
-#: Zusammenschluss), in the order the card lists them below the split: the
+#: Zusammenschluss), in the order Aktuell lists them below the split: the
 #: three Sprechrolle sides, then fraktionslos and Unbekannt.
 SHARE_ROWS_OUTSIDE = (*derive.SPRECHROLLE_LABELS.values(), *sorted(derive.NO_ZUSAMMENSCHLUSS, key=str.casefold))
 
-
-def render_share_shift(current: Counter[str], previous: Counter[str] | None, *, show_deltas: bool = True) -> str:
-    """Redeanteil je Zusammenschluss of the week's Reden, optionally with the
-    shift in percentage points: the Zusammenschlüsse by count, then, below a
-    split, the three Sprechrolle sides, fraktionslos and Unbekannt. Every row with
-    Reden is shown, so the shares add up to 100 %; with deltas, a row that had
-    Reden only in the compared week is shown at 0 %, so the shifts net to zero."""
-    total_now = sum(current.values())
-    if not total_now:
-        return '<p class="week-note">Keine Redebeitr&auml;ge zugeordnet.</p>'
-    total_before = sum(previous.values()) if previous else 0
-    shown = Counter(current)
-    if total_before and show_deltas:
-        shown.update({party: 0 for party, count in previous.items() if count and party not in current})
-    groups = [party for party, _count in shown.most_common() if party not in SHARE_ROWS_OUTSIDE]
-    outside = [party for party in SHARE_ROWS_OUTSIDE if party in shown]
-    rows = []
-    for party in [*groups, *outside]:
-        count = current.get(party, 0)
-        share = percent(count, total_now)
-        shift = None
-        if total_before:
-            shift = share - percent(previous.get(party, 0), total_before)
-        color = PARTY_COLORS.get(party, "#6b7280")
-        row_class = "week-row week-row-split" if groups and outside and party == outside[0] else "week-row"
-        rows.append(
-            f"""
-            <li class="{row_class}">
-              <span class="week-label">{esc(party)}</span>
-              <span class="week-bar"><span style="width:{share:.2f}%;background:{color}"></span></span>
-              <strong>{format_percent(share)}</strong>
-              {render_delta(shift, "pp") if show_deltas else ""}
-            </li>"""
-        )
-    list_class = "week-list" if show_deltas else "week-list week-list-current-only"
-    return f'<ul class="{list_class}">{"".join(rows)}</ul>'
-
-
-def render_type_mix(
-    current: Counter[str],
-    previous: Counter[str] | None,
-    limit: int = 6,
-    glossary_href: str = "sources.html",
-) -> str:
-    """TOP counts per distinct Vorgangstyp, against the week before.
-
-    Known vorgangstyp labels link to their glossary entry on ``glossary_href``
-    and carry the one-line explanation as ``data-tip`` for the hover bubble.
-    """
-    if not sum(current.values()):
-        return '<p class="week-note">Keine Vorgangstypen zugeordnet.</p>'
-    peak = max(current.values())
-    rows = []
-    for kind, count in current.most_common(limit):
-        before = int((previous or {}).get(kind, 0))
-        width = max(4.0, count / peak * 100)
-        anchor = vorgangstyp_anchor(kind)
-        if anchor:
-            label = (
-                f'<a class="week-label" href="{esc(glossary_href)}#{anchor}" '
-                f'data-tip="{esc(VORGANGSTYP_GLOSSARY[kind]["kurz"])}">{esc(kind)}</a>'
-            )
-        else:
-            label = f'<span class="week-label">{esc(kind)}</span>'
-        rows.append(
-            f"""
-            <li class="week-row">
-              {label}
-              <span class="week-bar"><span style="width:{width:.2f}%;background:var(--teal)"></span></span>
-              <strong>{esc(count)}</strong>
-              {render_delta(float(count - before), "", digits=0)}
-            </li>"""
-        )
-    return f'<ul class="week-list">{"".join(rows)}</ul>'
 
 def render_vote_stack(counts: dict[str, Any], total: int | None = None) -> str:
     total = total if total is not None else sum(int(counts.get(key) or 0) for key in VOTE_LABELS)

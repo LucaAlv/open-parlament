@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import argparse
 import contextlib
 import copy
 import io
 import json
 import os
 import sqlite3
-import sys
 import tempfile
 import time
 import unittest
@@ -23,9 +21,6 @@ import build_site as build
 import derive
 import persist_store as pulse_store
 import politikfelder as pf
-import render_html as pulse_html
-from render.pages import dossier as dossier_page
-from render.pages import puls as puls_page
 import validate_dip_protocol as dip
 from _support import FIXTURES
 from stable_ids import AgendaKey, agenda_occurrence_id
@@ -1463,30 +1458,6 @@ def fixture_report() -> dict[str, Any]:
     return json.loads((FIXTURES / "report.json").read_text(encoding="utf-8"))
 
 
-def write_radar_browser_fixture(output: Path) -> None:
-    """A week page whose radar has three rows (Verkehr, Gesundheit, Verkehr) for tests/radar_browser_check.js."""
-    report = fixture_report()
-    report["protocol"]["datum"] = "2024-05-15"
-    items = []
-    for number in (1, 2, 3):
-        top = copy.deepcopy(report["agenda_items"][0])
-        top["index"] = number
-        top["top_id"] = f"TOP {number}"
-        top["heading"] = f"TOP {number} Beratung Testgesetz {number}"
-        top["api"]["positions"] = [position(f"v{number}", "Gesetzgebung")]
-        for speech_number, speech in enumerate(top["xml_speakers"]):
-            speech["rede_id"] = f"r{number}-{speech_number}"
-        items.append(top)
-    report["agenda_items"] = items
-    cache = cache_of({"v1": vorgang("Verkehr"), "v2": vorgang("Gesundheit"), "v3": vorgang("Verkehr")})
-    entry = {"report": report, "page_path": Path("plenarprotokoll-20-999.html"), "report_path": Path("x.json"), "slug": "x"}
-    output.mkdir(parents=True, exist_ok=True)
-    with contextlib.redirect_stderr(io.StringIO()):
-        entry["report"] = _site_store_fixture.stored_dossier(report, vorgang_cache=cache).sitting
-        markup = puls_page.page([entry], today=date(2024, 5, 20))
-    (output / "radar.html").write_text(markup, encoding="utf-8")
-
-
 class PersistTests(unittest.TestCase):
     def persisted(self, cache: dict[str, Any] | None):
         tmp = tempfile.TemporaryDirectory()
@@ -1891,57 +1862,16 @@ class RenderTests(unittest.TestCase):
                     (output_dir / "votes" / "index.html").read_text(encoding="utf-8"),
                 )
         front, archive = pages[True, True]
-        self.assertIn('data-radar-chip="Verkehr"', front)
+        self.assertIn("Politikfeld: Verkehr", Page(front).text())
         self.assertIn('data-politikfeld-chip="Verkehr"', archive)
         self.assertIn("Politikfelder: Verkehr", Page(archive).text())
-        self.assertRegex(front, r"@media \(pointer:coarse\)\s*\{[^}]+\}[^}]*\.radar-filter \.chip\s*\{ min-height:44px; \}")
         # An offline render without the cache keeps the persisted tags.
         self.assertEqual(pages[True, False], pages[True, True])
         # A cache that arrives after the persist reaches the pages only with a repersist.
         front, archive = pages[False, True]
-        self.assertNotIn('data-radar-chip="', front)
+        self.assertNotIn("Politikfeld: ", Page(front).text())
         self.assertNotIn('data-politikfeld-chip="', archive)
-        # The item's Vorgang was not fetched when the store was written, which is not "no Politikfeld".
-        self.assertIn("data-politikfelder='[]'", front)
-
-    def test_the_radar_has_no_filter_when_nothing_is_tagged(self) -> None:
-        self.assertEqual(puls_page.render_radar_filter([{"politikfelder": []}, {"politikfelder": [pf.UNTAGGED]}]), "")
-
-    def test_the_week_radar_rows_carry_chips_and_a_filter(self) -> None:
-        report = self.report()
-        report["agenda_items"][0]["xml_speakers"] = [
-            {"speaker": {"name": "A", "faction": "SPD"}, "text": "x", "paragraph_count": 1, "char_count": 1, "rede_id": "r1"}
-        ]
-        sitting = _site_store_fixture.stored_dossier(report, vorgang_cache=cache_of({"v1": vorgang("Verkehr")})).sitting
-        entry = {"report": sitting, "page_path": Path("plenarprotokoll-20-999.html")}
-        radar = pulse_html.week_topic_rows([entry], {}, total=1, dossier_href_for=lambda e: "protocols/x.html")
-        self.assertTrue(radar["rows"], "the fixture has a ranked speech")
-        row = radar["rows"][0]
-        self.assertEqual(row["politikfelder"], ["Verkehr"])
-        markup = puls_page.render_radar_section(
-            radar, {"speech_count": 1}, build.publication_selection(), week=(2026, 24))
-        self.assertIn('data-radar-chip="Verkehr"', markup)
-        self.assertIn('<li class="pf-tag">Verkehr</li>', markup)
-        self.assertIn("data-politikfelder='[&quot;Verkehr&quot;]'", markup)
-        self.assertIn('<ul class="radar-list">', markup)
-
-    def test_the_browser_fixture_has_three_tagged_radar_rows(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            write_radar_browser_fixture(Path(tmp))
-            markup = (Path(tmp) / "radar.html").read_text(encoding="utf-8")
-        self.assertEqual(markup.count('<li class="radar-row"'), 3)
-        self.assertEqual(markup.count("data-radar-chip="), 2)
-        # The browser check addresses the chips by name; keep both sides in step.
-        check = (Path(__file__).resolve().parent.parent / "tests/radar_browser_check.js").read_text(encoding="utf-8")
-        for name in ("Verkehr", "Gesundheit"):
-            self.assertIn(f"chip('{name}')", check)
-            self.assertIn(f'data-radar-chip="{name}"', markup)
 
 
 if __name__ == "__main__":
-    if "--browser-fixture" in sys.argv:
-        parser = argparse.ArgumentParser()
-        parser.add_argument("--browser-fixture", type=Path, required=True)
-        write_radar_browser_fixture(parser.parse_args().browser_fixture)
-    else:
-        unittest.main()
+    unittest.main()

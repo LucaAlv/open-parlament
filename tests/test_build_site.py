@@ -23,7 +23,7 @@ import _support  # noqa: F401
 import _site_store_fixture
 import render_dossier
 from _page import Page
-from _render_page import parse as parse_page
+from _render_page import Element, parse as parse_page
 from _sittings import landing, listed, overview, sitting
 import build_site
 import data_export
@@ -39,6 +39,7 @@ import weekly
 import speech_kinds
 from features import COMPONENTS, EnrichmentSelection, all_selection, default_selection
 from render.pages import abgeordnete, sitzungen
+from render import static
 from render.pages import puls as puls_page
 from features.votes import SittingVoteCount
 import protocol_cut
@@ -948,11 +949,13 @@ class CurrentPulseOrderTests(unittest.TestCase):
         sittings: list[tuple[dict[str, Any], list[dict[str, Any]]]],
         features: Any = None,
         warnings: list[str] | None = None,
+        votes_state: str | None = None,
     ) -> str:
         """Render a whole site for the given (protocol, agenda_items) sittings.
 
         Returns puls.html, built on 2026-09-15 for the newest dated week.
-        `warnings` are attached to the newest report.
+        `warnings` are attached to the newest report. `votes_state`: how the
+        search for each Sitzung's votes ended.
         """
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = self._output_dir(tmp)
@@ -960,6 +963,9 @@ class CurrentPulseOrderTests(unittest.TestCase):
             for protocol, items in sittings:
                 entry = self._entry(output_dir, protocol)
                 entry["report"]["agenda_items"] = items
+                if votes_state is not None:
+                    entry["report"]["acquisition"] = {"votes": {"acquisition_state": votes_state, "acquired_at": "2026-06-20T06:00:00Z"}}
+                    entry["report"]["validation_summary"]["roll_call_scan_end"] = "date_passed"
                 entries.append(entry)
             if warnings:
                 entries[0]["report"]["warnings"] = warnings
@@ -985,6 +991,29 @@ class CurrentPulseOrderTests(unittest.TestCase):
         item["votes"] = [{"id": "7", "date": "2026-06-12", "title": "Abstimmung", "document_numbers": []}]
         markup = self._render_pulse([(self._protocol("21/84", "5799", "2026-06-12"), [item])])
         self.assertIn("1 namentliche Abstimmung in ", markup)
+
+    # Value: protects=the built puls.html leads with the store's newest vote, says a finished search for votes is finished, and names the newest Sitzung; fails_when=render_site stops handing the page the newest vote, the finished searches or the newest Sitzung, so the page says the build has no vote or that the votes are not all fetched; why_new=the tests of the page pass these by hand; seam=render_site
+    def test_render_site_hands_the_page_the_newest_vote_and_the_finished_searches(self) -> None:
+        protocol = self._protocol("21/84", "5799", "2026-06-12")
+        item = self._agenda_item(1, 1, ("SPD",))
+        item["votes"] = [{"id": "7", "date": "2026-06-12", "title": "Gesetz zur Sache", "document_numbers": []}]
+        for votes_state, unfinished in ("complete", False), ("partial", True):
+            with self.subTest(votes_state):
+                page = parse_page(self._render_pulse([(protocol, [item])], votes_state=votes_state))
+                lead = page.one("section", id="abstimmungen")
+                self.assertIn("Letzte namentliche Abstimmung: 12.06.2026", lead.text())
+                self.assertEqual(lead.one("a")["href"], "protocols/plenarprotokoll-21-84.html#vote-7")
+                self.assertEqual("noch nicht vollständig abgerufen" in page.text(), unfinished)
+                self.assertIn("neueste Sitzung 21/84", page.one("p", class_="stand").text())
+
+    # Value: protects=the built puls.html names who spoke in the order of the seats in the store; fails_when=render_site stops handing the page that order, so the names fall back to another one; why_new=leaving the argument out passed every test (2027-01-02); seam=build_site.render_site
+    def test_render_site_hands_the_page_the_order_of_the_seats(self) -> None:
+        item = self._agenda_item(1, 3, ("AfD", "CDU/CSU", "SPD"))
+        for order in (["SPD", "AfD", "CDU/CSU"], ["CDU/CSU", "SPD", "AfD"]):
+            with self.subTest(order), mock.patch.object(build_site.site_store, "seat_order", return_value=order):
+                page = parse_page(self._render_pulse([(self._protocol("21/84", "5799", "2026-06-12"), [item])]))
+                names = [entry.text() for entry in page.one("section", id="themen").one(data_component="fraktion-counts").all("li")]
+                self.assertEqual(names, [f"{name} 1" for name in order])
 
     def test_render_site_puts_newest_sitting_first(self) -> None:
         # Cached dossiers reach render_site in glob order, where the slug "20-100"
@@ -1012,140 +1041,32 @@ class CurrentPulseOrderTests(unittest.TestCase):
                 markup = (output_dir / page).read_text(encoding="utf-8")
                 self.assertIn("21/84", markup, msg=page)
 
-            # The sitting chip keeps the ISO date in the markup as <time datetime>.
             pulse_markup = (output_dir / "puls.html").read_text(encoding="utf-8")
-            self.assertIn('<time datetime="2026-06-12">Fr 12.06.</time> · 21/84', pulse_markup)
+            self.assertIn('<time datetime="2026-06-12">12.06.2026</time>', pulse_markup)
             self.assertIn("KW 24/2026", pulse_markup)
             self.assertNotIn("2023-04-27", pulse_markup)
             self.assertNotIn("KW 17/2023", pulse_markup)
 
-    def test_page_actions_never_link_the_votes_panel(self) -> None:
-        # The old hero carried a "#abstimmungen" action link that dangled
-        # whenever the votes Baustein was off. Neither Baustein state may bring
-        # it back, and the retired .pulse-actions styling must stay retired.
-        sitting = [
-            (
-                self._protocol("21/84", "5799", "2026-06-12"),
-                [self._agenda_item(1, 1, ("SPD",))],
-            )
-        ]
-
-        for label, features in (("votes off", default_selection()), ("votes on", all_selection())):
-            with self.subTest(features=label):
-                markup = self._render_pulse(sitting, features=features)
-                self.assertEqual(markup.count("#abstimmungen"), 0)
-                self.assertNotIn("pulse-actions", markup)
-                self.assertNotIn("primary-link", markup)
-                # The votes card still renders as an anchor target. Publication
-                # is deliberately independent of the build-time selection --
-                # render_site() pins publication_selection() so a reduced
-                # enrichment run never removes a visitor-facing block -- so the
-                # id is present under either Baustein state and visitors toggle
-                # it client-side through data-feature="votes".
-                self.assertIn('id="abstimmungen"', markup)
-                self.assertNotIn('data-feature="votes"', markup)
-
-    def test_pulse_page_carries_no_attention_ranking(self) -> None:
-        # The per-item Aufmerksamkeitsranking cards were retired from puls.html:
-        # the dossier page already ranks the same items. Neither Baustein state
-        # may bring the section, the validation-warning banner that used to live
-        # inside it, or the retired Themenbewegung anchor back; the page actions
-        # are the Wochenvergleich and the newest protocol of the week.
-        sitting = [
-            (
-                self._protocol("21/84", "5799", "2026-06-12"),
-                [self._agenda_item(1, 1, ("SPD",))],
-            )
-        ]
-
-        for label, features in (("votes off", default_selection()), ("votes on", all_selection())):
-            with self.subTest(features=label):
-                markup = self._render_pulse(
-                    sitting, features=features, warnings=["TOP 1: Redezahl weicht ab"]
-                )
-                for retired in (
-                    "#aufmerksamkeit",
-                    "attention-card",
-                    "ranking-intro",
-                    "Aufmerksamkeitsranking",
-                    "Validierungswarnung",
-                    "#bewegung",
-                    "Protokolldossier",
-                ):
-                    self.assertNotIn(retired, markup)
-                self.assertIn('id="wochenvergleich"', markup)
-
-    def test_header_is_the_week_identity(self) -> None:
-        # The page header names the sitting week, not one sitting: h1, one chip per
-        # sitting and the facts sentence. The former hero's identity line, fact
-        # tiles and raw-source links are gone (the dossier carries them).
+    def test_the_page_is_about_the_week_and_lists_its_sittings(self) -> None:
         protocol = self._protocol("21/84", "5799", "2026-06-12")
         protocol["verteildatum"] = "2026-06-15"
-        protocol["xml_url"] = "https://dserver.bundestag.de/btp/21/21084.xml"
-        protocol["pdf_url"] = "https://dserver.bundestag.de/btp/21/21084.pdf"
         markup = self._render_pulse([(protocol, [self._agenda_item(1, 1, ("SPD",))])])
-        header = re.search(r'<header class="page-header">(.*?)</header>', markup, re.S).group(1)
+        page = parse_page(markup)
+        self.assertEqual(page.one("h1").text(), "Letzte Sitzungswoche: KW 24/2026")
+        sittings = page.one("section", id="sitzungen")
+        self.assertEqual([(row.one("time")["datetime"], row.one("h3").one("a")["href"], row.one("h3").text()) for row in sittings.all("li", class_="vrow")],
+                         [("2026-06-12", "protocols/plenarprotokoll-21-84.html", "Sitzung 21/84")])
+        self.assertIn('1 Rede in 1 Tagesordnungspunkt · 1 Sitzung, letztes Protokoll 21/84 verteilt am <time datetime="2026-06-15">15.06.2026</time>.', markup)
 
-        # _render_pulse builds on 2026-09-15, fourteen ISO weeks after KW 24.
-        self.assertIn("<h1>Letzte Sitzungswoche: KW 24/2026</h1>", header)
-        self.assertIn(
-            '<a href="protocols/plenarprotokoll-21-84.html"><time datetime="2026-06-12">Fr 12.06.</time> · 21/84</a>',
-            header,
-        )
-        self.assertIn(
-            '<p class="week-facts">1 Rede in 1 Tagesordnungspunkt · 1 Sitzung, '
-            'letztes Protokoll 21/84 verteilt am <time datetime="2026-06-15">15.06.2026</time></p>',
-            header,
-        )
-        for retired in ("BT-PlPr", "Sitzung vom", "metric-grid", "Drucksachen", "21084.xml", "Erzeugtes JSON", "lede-sources"):
-            self.assertNotIn(retired, markup, msg=retired)
-        self.assertNotIn("source-panel", markup)
-        self.assertNotIn("Datenbank erkunden", markup)
-
-    def test_header_falls_back_to_the_sitting_date_without_verteildatum(self) -> None:
-        # Cached protocols from older builds can lack verteildatum and the
-        # source URLs. The old panel rendered the links as href="" -- a link
-        # back to puls.html itself -- and a dangling "verteilt am".
-        markup = self._render_pulse(
-            [(self._protocol("21/84", "5799", "2026-06-12"), [self._agenda_item(1, 1, ("SPD",))])]
-        )
-        header = re.search(r'<header class="page-header">(.*?)</header>', markup, re.S).group(1)
-
+    def test_the_facts_fall_back_to_the_sitting_date_without_verteildatum(self) -> None:
+        markup = self._render_pulse([(self._protocol("21/84", "5799", "2026-06-12"), [self._agenda_item(1, 1, ("SPD",))])])
         self.assertNotIn('href=""', markup)
-        self.assertIn('letztes Protokoll 21/84 vom <time datetime="2026-06-12">12.06.2026</time>', header)
-        self.assertNotIn("verteilt am", header)
-
-    def test_retired_hero_blocks_are_gone(self) -> None:
-        # The hero card, the fact tiles, the "Quellen" row, the Themenbewegung
-        # card and the per-sitting votes panel were dissolved into the radar and
-        # the Wochenvergleich band. None of their markup or copy may survive.
-        sitting = [(self._protocol("21/84", "5799", "2026-06-12"), [self._agenda_item(1, 1, ("SPD",))])]
-        markup = self._render_pulse(sitting, features=all_selection())
-        for retired in (
-            "pulse-feature ",
-            "feature-grid",
-            "feature-microgrid",
-            "radar-hero",
-            "latest-panel",
-            "pulse-lede",
-            "lede-",
-            "Themenbewegung",
-            "Was nach vorne r",
-            "Zusammenfassung der aktuellsten Sitzung",
-            "Abstimmungsverschiebung",
-            "Wo Stimmen das Bild ver",
-            "Aktueller Lageblick",
-            "Belege zum Schwerpunkt",
-            "sobald gen",
-        ):
-            self.assertNotIn(retired, markup, msg=retired)
-        self.assertIn('<section class="radar" aria-labelledby="radar-h2">', markup)
-        self.assertIn('id="wochenvergleich"', markup)
+        self.assertIn('letztes Protokoll 21/84 vom <time datetime="2026-06-12">12.06.2026</time>.', markup)
+        self.assertNotIn("verteilt am", markup)
 
     def test_radar_hrefs_resolve_in_the_generated_dossier(self) -> None:
-        # Every radar href (title, footer link, trace, receipts) has to land on
-        # a real anchor in the dossier page this same build wrote. A receipt
-        # whose speech is not in the item's speaker list degrades to a span.
+        # Every link of the topics and the Sitzungen has to land on a real
+        # place in the dossier page this same build wrote.
         protocol = self._protocol("21/84", "5799", "2026-06-12")
         items = [
             self._agenda_item(1, 3, ("SPD", "CDU/CSU", "AfD")),
@@ -1156,13 +1077,6 @@ class CurrentPulseOrderTests(unittest.TestCase):
             for n, speech in enumerate(item["xml_speakers"], start=1):
                 speech["rede_id"] = f"ID{item['index']}0{n}"
                 speech["speaker"]["display_name"] = f"Person {n}"
-        items[0]["llm_summary"] = {
-            "text": "Kurz gesagt.",
-            "source_chunks": [
-                {"id": "R-1", "rede_id": "ID101", "source_page": {"page": "100"}},
-                {"id": "R-9", "rede_id": "NOPE", "source_page": {"page": "101"}},
-            ],
-        }
 
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = self._output_dir(tmp)
@@ -1184,18 +1098,17 @@ class CurrentPulseOrderTests(unittest.TestCase):
             )
 
             markup = (output_dir / "puls.html").read_text(encoding="utf-8")
-            radar = re.search(r'<section class="radar".*?</section>', markup, re.S).group(0)
-            hrefs = re.findall(r'href="(protocols/[^"]+)"', radar)
-            self.assertEqual(len(re.findall(r'<li class="radar-row"', radar)), 3)
-            self.assertIn("protocols/plenarprotokoll-21-84.html#speech-1-ID101", hrefs)
-            self.assertIn("<span>R-9 · S. 101</span>", radar)
-            self.assertGreaterEqual(len(hrefs), 7)
+            page = parse_page(markup)
+            self.assertEqual(len(page.one("section", id="themen").all("li", class_="vrow")), 3)
+            hrefs = [link["href"] for link in page.one("main").all("a") if link["href"].startswith("protocols/")]
+            self.assertGreaterEqual(len(hrefs), 4)
             for href in hrefs:
                 with self.subTest(href=href):
                     page, _, anchor = href.partition("#")
                     target = output_dir / page
                     self.assertTrue(target.exists(), msg=href)
-                    self.assertIn(f'id="{anchor}"', target.read_text(encoding="utf-8"), msg=href)
+                    if anchor:
+                        self.assertIn(f'id="{anchor}"', target.read_text(encoding="utf-8"), msg=href)
 
     def test_the_catalog_is_written_newest_first(self) -> None:
         # The DIP API orders by aktualisiert, so a corrected old protocol can arrive
@@ -2036,6 +1949,25 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
 
 
 
+def block(section: Element, title: str) -> Element:
+    """The part of a section under the h3 ``title``."""
+    found, = (part for part in section.all("section") if part.all("h3") and part.all("h3")[0].text() == title)
+    return found
+
+
+def table_rows(part: Element) -> list[list[str]]:
+    """The cells' text, without the line a phone shows under a row's name."""
+    def name(cell: Element) -> str:
+        return " ".join(child if isinstance(child, str) else child.text() for child in cell.children
+                        if isinstance(child, str) or "spare-line" not in child.classes).strip()
+
+    return [[name(cell) for cell in row.children if isinstance(cell, Element)] for row in part.one("table").all("tr")]
+
+
+def shares(band: Element) -> list[str]:
+    return [line.text() for line in block(band, "Redeanteil der Fraktionen und Gruppen").all(data_component="share")]
+
+
 class SittingWeekComparisonTests(unittest.TestCase):
     """The Wochenvergleich band on puls.html, and the aggregation behind it."""
 
@@ -2190,17 +2122,14 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertIsNone(comparison["basis"])
         self.assertTrue(all(m["delta_percent"] is None for m in comparison["metrics"]))
 
-    def test_zero_prior_metric_keeps_its_unavailable_delta(self) -> None:
-        entries = [
+    def test_zero_prior_metric_has_no_change(self) -> None:
+        band = self._band([
             self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 100)])]),
             self._entry("2026-05-20", "21/79", []),
-        ]
-        band = re.search(r'<section class="week-compare".*?</section>', self._render(entries), re.S).group()
-        metrics = re.search(r'<div class="week-metrics">(.*?)</div>\s*<p class="week-note">', band, re.S).group(1)
-        shares = re.search(r'<h3>Redeanteil der Fraktionen und Gruppen</h3>(.*?)</article>', band, re.S).group(1)
-        self.assertIn('<span class="week-delta flat">n/a</span>', metrics)
-        self.assertIn('<span class="week-delta flat">n/a</span>', shares)
-        self.assertNotIn('week-list-current-only', shares)
+        ])
+        self.assertEqual(table_rows(block(band, "Wochenpuls"))[1:], [
+            ["Reden", "1", "0", "ohne Vergleich"], ["Tagesordnungspunkte", "1", "0", "ohne Vergleich"], ["Redetext (Zeichen)", "100", "0", "ohne Vergleich"]])
+        self.assertEqual(shares(band), ["SPD 100,0%"])
 
     def test_matched_redeanteil_recomputes_shares_from_selected_sittings(self) -> None:
         current = pulse_html.week_stats(
@@ -2215,57 +2144,31 @@ class SittingWeekComparisonTests(unittest.TestCase):
         comparison = pulse_html.week_comparison(current, previous)
         self.assertEqual(comparison["compared_previous"]["party_counts"], {"SPD": 1, "AfD": 1})
         self.assertEqual(comparison["compared_current"]["party_counts"], {"SPD": 1})
-        markup = pulse_html.render_share_shift(
-            comparison["compared_current"]["party_counts"],
-            comparison["compared_previous"]["party_counts"],
-        )
-        self.assertIn("+50,0&nbsp;pp", markup)
+        band = self._band([
+            self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 100)])]),
+            self._entry("2026-05-20", "21/79", [self._item(1, [("SPD", 100), ("AfD", 100)])]),
+            self._entry("2026-05-21", "21/80", [self._item(1, [("SPD", 100)] * 8)]),
+        ])
+        self.assertIn("SPD 100,0%, +50,0", shares(band))
 
-    def test_share_shift_can_hide_deltas_without_changing_current_rows(self) -> None:
-        current = Counter({"SPD": 3, "AfD": 1})
-        previous = Counter({"SPD": 1, "AfD": 1})
-        compared = pulse_html.render_share_shift(current, previous)
-        current_only = pulse_html.render_share_shift(current, previous, show_deltas=False)
-        self.assertEqual(re.findall(r'<span class="week-label">(.*?)</span>', compared), re.findall(r'<span class="week-label">(.*?)</span>', current_only))
-        self.assertEqual(re.findall(r'width:([0-9.]+)%', compared), re.findall(r'width:([0-9.]+)%', current_only))
-        self.assertEqual(re.findall(r'<strong>(.*?)</strong>', compared), re.findall(r'<strong>(.*?)</strong>', current_only))
-        self.assertIn('<ul class="week-list">', compared)
-        self.assertIn('<ul class="week-list week-list-current-only">', current_only)
-        self.assertNotIn('class="week-delta', current_only)
-        self.assertIn('class="week-delta', compared)
-        empty = '<p class="week-note">Keine Redebeitr&auml;ge zugeordnet.</p>'
-        self.assertEqual(pulse_html.render_share_shift(Counter(), Counter({"SPD": 1})), empty)
-        self.assertEqual(pulse_html.render_share_shift(Counter(), Counter({"SPD": 1}), show_deltas=False), empty)
+    # Value: protects=the Redeanteil shows every row of a WP 21 week (ten here) in the one order of the site: the Zusammenschlüsse by their seats, one the seats do not name after them, then the three Sprechrolle sides, fraktionslos and Unbekannt; fails_when=rows are cut at a limit, ranked by count, or the sides mix into the Zusammenschlüsse; why_new=TODOS "Redeanteil heading and Textanteil", the card had most_common(8); seam=puls.page
+    def test_the_redeanteil_shows_every_row_in_seat_order(self) -> None:
+        counts = {"AfD": 30, "CDU/CSU": 25, "SPD": 20, "BÜNDNIS 90/DIE GRÜNEN": 10, "Die Linke": 5, "BSW": 1,
+                  "Bundesregierung": 4, "Bundesrat": 1, "weitere Sprechrolle": 1, "fraktionslos": 2, "Unbekannt": 1}
+        parties = [(name, 10) for name, count in counts.items() for _ in range(count) if name not in puls_page.pulse_html.SHARE_ROWS_OUTSIDE]
+        entry = self._entry("2026-06-12", "21/84", [self._item(1, parties)])
+        stats = pulse_html.week_stats((2026, 24), [entry])
+        with mock.patch.object(pulse_html, "week_stats", return_value={**stats, "party_counts": Counter(counts)}):
+            page = puls_page.page([entry], features=default_selection(), seat_order=("CDU/CSU", "AfD", "SPD", "BÜNDNIS 90/DIE GRÜNEN", "Die Linke"))
+        self.assertEqual(shares(parse_page(page).one("section", id="wochenvergleich")), [
+            "CDU/CSU 25,0%", "AfD 30,0%", "SPD 20,0%", "BÜNDNIS 90/DIE GRÜNEN 10,0%", "Die Linke 5,0%", "BSW 1,0%",
+            "Bundesregierung 4,0%", "Bundesrat 1,0%", "weitere Sprechrolle 1,0%", "fraktionslos 2,0%", "Unbekannt 1,0%"])
 
-    # Value: protects=the Redeanteil card shows every row of a WP 21 week (ten here) and sets fraktionslos, the three Sprechrolle sides and Unbekannt apart below the Zusammenschlüsse, so the bars add up to 100 %; fails_when=render_share_shift cuts rows at a limit again or mixes the sides into the ranking of the Zusammenschlüsse; why_new=TODOS "Redeanteil heading and Textanteil", the card had most_common(8); seam=none
-    def test_share_shift_shows_every_row_and_sets_the_sides_apart(self) -> None:
-        current = Counter({
-            "CDU/CSU": 30, "AfD": 25, "SPD": 20, "BÜNDNIS 90/DIE GRÜNEN": 10, "Die Linke": 6,
-            "Bundesregierung": 4, "Bundesrat": 1, "weitere Sprechrolle": 1, "fraktionslos": 2, "Unbekannt": 1,
-        })
-        markup = pulse_html.render_share_shift(current, None, show_deltas=False)
-        labels = re.findall(r'<span class="week-label">(.*?)</span>', markup)
-        self.assertEqual(
-            labels,
-            ["CDU/CSU", "AfD", "SPD", "BÜNDNIS 90/DIE GRÜNEN", "Die Linke",
-             "Bundesregierung", "Bundesrat", "weitere Sprechrolle", "fraktionslos", "Unbekannt"],
-        )
-        self.assertAlmostEqual(sum(float(width) for width in re.findall(r'width:([0-9.]+)%', markup)), 100.0, places=1)
-        self.assertEqual(markup.count("week-row-split"), 1)
-        self.assertRegex(markup, r'<li class="week-row week-row-split">\s*<span class="week-label">Bundesregierung</span>')
-        # Only sides, or only Zusammenschlüsse: nothing to split.
-        self.assertNotIn("week-row-split", pulse_html.render_share_shift(Counter({"Bundesregierung": 1}), None))
-        self.assertNotIn("week-row-split", pulse_html.render_share_shift(Counter({"SPD": 1}), None))
-
-    # Value: protects=in the Wochenvergleich a row that spoke only in the compared week shows at 0 % with its negative shift, so the shifts net to zero; fails_when=render_share_shift lists only this week's keys and a Bundesrat row with -28,6 pp disappears; why_new=code review of the Redeanteil card (2026-10-30); seam=none
-    def test_share_shift_keeps_a_row_that_spoke_only_in_the_compared_week(self) -> None:
-        current, previous = Counter({"SPD": 5}), Counter({"SPD": 5, "Bundesrat": 2})
-        markup = pulse_html.render_share_shift(current, previous)
-        self.assertEqual(re.findall(r'<span class="week-label">(.*?)</span>', markup), ["SPD", "Bundesrat"])
-        self.assertIn("&#9660; &minus;28,6&nbsp;pp", markup)
-        # Without deltas there is nothing to net: only this week's rows.
-        current_only = pulse_html.render_share_shift(current, previous, show_deltas=False)
-        self.assertEqual(re.findall(r'<span class="week-label">(.*?)</span>', current_only), ["SPD"])
+    # Value: protects=in the Wochenvergleich a row that spoke only in the compared week shows at 0 % with its negative shift, so the shifts net to zero; fails_when=the Redeanteil lists only this week's keys and a Bundesrat row with −28,6 Prozentpunkte disappears; why_new=code review of the Redeanteil card (2026-10-30); seam=puls.page
+    def test_the_redeanteil_keeps_a_row_that_spoke_only_in_the_compared_week(self) -> None:
+        now = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 10)] * 5)])
+        before = self._entry("2026-06-05", "21/81", [self._item(1, [("SPD", 10)] * 5 + [("AfD", 10)] * 2)])
+        self.assertEqual(shares(self._band([now, before])), ["SPD 100,0%, +28,6", "AfD 0,0%, −28,6"])
 
     def test_week_span_measures_whole_weeks(self) -> None:
         self.assertEqual(weekly.week_span((2026, 21), (2026, 24)), 3)
@@ -2334,6 +2237,9 @@ class SittingWeekComparisonTests(unittest.TestCase):
     def _render(self, entries: list[dict[str, Any]]) -> str:
         return puls_page.page(entries, features=default_selection())
 
+    def _band(self, entries: list[dict[str, Any]]) -> Element:
+        return parse_page(self._render(entries)).one("section", id="wochenvergleich")
+
     def test_front_page_renders_the_week_comparison(self) -> None:
         entries = [
             self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100), ("AfD", 100)])]),
@@ -2369,26 +2275,14 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertIn("Noch keine Vergleichswoche", markup)
         self.assertNotIn("KW 17/2023", markup)
         self.assertNotIn("2023-04-27", markup)
-        band = re.search(r'<section class="week-compare".*?</section>', markup, re.S).group()
-        self.assertNotIn('class="week-delta', band)
-        self.assertNotIn('class="week-metric-foot"', band)
+        self.assertNotIn("Veränderung", markup)
 
     def test_single_week_has_no_comparison(self) -> None:
-        markup = self._render(
-            [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])]
-        )
-        self.assertIn("Noch keine Vergleichswoche", markup)
-        band = re.search(r'<section class="week-compare".*?</section>', markup, re.S).group()
-        metrics = re.search(r'<div class="week-metrics">(.*?)</div>\s*<p class="week-note">', band, re.S).group(1)
-        self.assertRegex(metrics, r'<span>Reden</span>\s*<strong>1</strong>')
-        self.assertRegex(metrics, r'<span>Tagesordnungspunkte</span>\s*<strong>1</strong>')
-        self.assertRegex(metrics, r'<span>Redetext \(Zeichen\)</span>\s*<strong>100</strong>')
-        self.assertNotIn('class="week-delta', band)
-        self.assertNotIn('class="week-metric-foot"', band)
-        shares = re.search(r'<h3>Redeanteil der Fraktionen und Gruppen</h3>(.*?)</article>', band, re.S).group(1)
-        self.assertIn('<ul class="week-list week-list-current-only">', shares)
-        self.assertIn('width:100.00%', shares)
-        self.assertIn('<strong>100,0%</strong>', shares)
+        band = self._band([self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])])
+        self.assertEqual(band.one("h2").text(), "Noch keine Vergleichswoche")
+        self.assertEqual(table_rows(band), [["Gezählt", "KW 24/2026"], ["Reden", "1"], ["Tagesordnungspunkte", "1"], ["Redetext (Zeichen)", "100"]])
+        self.assertEqual(shares(band), ["SPD 100,0%"])
+        self.assertEqual([heading.text() for heading in band.all("h3")], ["Wochenpuls", "Redeanteil der Fraktionen und Gruppen"])
 
     def test_running_week_shows_no_delta_without_shared_weekday(self) -> None:
         entries = [
@@ -2396,11 +2290,10 @@ class SittingWeekComparisonTests(unittest.TestCase):
             self._entry("2026-05-21", "21/80", [self._item(1, [("SPD", 100)])]),
             self._entry("2026-05-22", "21/81", [self._item(1, [("SPD", 100)])]),
         ]
-        markup = self._render(entries)
-
-        self.assertIn("Kein gemeinsamer Sitzungstag", markup)
-        band = re.search(r'<section class="week-compare".*?</section>', markup, re.S).group()
-        self.assertEqual(band.count('<span class="week-delta flat">n/a</span>'), 5)
+        band = self._band(entries)
+        self.assertIn("Kein gemeinsamer Sitzungstag", band.text())
+        self.assertEqual([row[-1] for row in table_rows(block(band, "Wochenpuls"))[1:]], ["ohne Vergleich"] * 3)
+        self.assertEqual(shares(band), ["AfD 50,0%", "SPD 50,0%"])
 
     # -- Debattenprofil glossary ------------------------------------------
 
@@ -2422,32 +2315,13 @@ class SittingWeekComparisonTests(unittest.TestCase):
             self._entry("2026-05-22", "21/81", [self._item(1, [("SPD", 100)], positions)]),
         ]
 
-        with mock.patch.object(pulse_html, "render_type_mix", wraps=pulse_html.render_type_mix) as type_mix:
-            markup = self._render(entries)
-
-        type_mix.assert_called_once_with(
-            Counter({"Petition": 2, "Antrag": 1}),
-            Counter({"Petition": 1, "Antrag": 1}),
-        )
-        self.assertIn("3 von 3 Vorgängen dieser Woche", markup)
-
-    def test_type_mix_links_known_types_to_the_glossary(self) -> None:
-        # Known vorgangstyp labels become links carrying the one-line explanation
-        # as data-tip (the hover bubble); unknown labels stay plain spans.
-        markup = pulse_html.render_type_mix(Counter({"Antrag": 3, "Nie gesehen": 1}), None)
-
-        self.assertIn('<a class="week-label" href="sources.html#vorgangstyp-antrag" data-tip="', markup)
-        self.assertIn('data-tip="Aufforderung einer Fraktion', markup)
-        self.assertIn('<span class="week-label">Nie gesehen</span>', markup)
-        self.assertEqual(markup.count("data-tip="), 1)
-        self.assertNotIn("title=", markup)
-
-    def test_type_mix_glossary_href_follows_page_depth(self) -> None:
-        markup = pulse_html.render_type_mix(Counter({"Antrag": 1}), None, glossary_href="../sources.html")
-        self.assertIn('href="../sources.html#vorgangstyp-antrag"', markup)
+        band = self._band(entries)
+        self.assertEqual(table_rows(block(band, "Debattenprofil")), [
+            ["Vorgangstyp", "KW 24/2026", "KW 21/2026", "Veränderung"], ["Petition", "2", "1", "+1"], ["Antrag", "1", "1", "±0"]])
+        self.assertIn("3 von 3 Vorgängen dieser Woche", band.text())
 
     def test_debattenprofil_links_to_the_glossary_and_entries(self) -> None:
-        positions = [{"vorgangstyp": "Antrag"}, {"vorgangstyp": "Gesetzgebung"}]
+        positions = [{"vorgangstyp": "Antrag"}, {"vorgangstyp": "Gesetzgebung"}, {"vorgangstyp": "Nie gesehen"}]
         entries = [
             self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)], positions)]),
             self._entry("2026-05-22", "21/81", [self._item(1, [("SPD", 100)], positions[:1])]),
@@ -2457,7 +2331,8 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertIn('href="sources.html#vorgangstypen"', markup)
         self.assertIn('href="sources.html#vorgangstyp-antrag"', markup)
         self.assertIn('href="sources.html#vorgangstyp-gesetzgebung"', markup)
-        self.assertIn("a.week-label[data-tip]::after", markup)
+        # A type the glossary does not know stays plain text.
+        self.assertRegex(markup, r'<th scope="row">Nie gesehen <span')
         self.assertIn("jeder Tagesordnungspunkt einmal pro vorkommendem Vorgangstyp", markup)
 
     def test_glossary_entries_are_complete_and_anchor_safe(self) -> None:
@@ -4016,7 +3891,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     self.assertEqual('Geplant ist die Sitzungswoche bis ' in page, week is not None)
                 self.assertIn('href="protocols/plenarprotokoll-21-84.html"', self._home_section(markup, "latest-sitting"))
                 self.assertNotIn('protocols/plenarprotokoll-21-99.html', markup)
-                self.assertEqual(len(re.findall(r'<a href="protocols/', pulse.decode().split('<nav class="week-chips"')[1].split('</nav>')[0])), count)
+                self.assertEqual(len(parse_page(pulse.decode()).one("section", id="sitzungen").all("li", class_="vrow")), count)
                 build_site.render_site(**kwargs, today=datetime(2026, 9, 15, 23, 59), week=week)
                 self.assertEqual(home, (output_dir / 'index.html').read_bytes())
                 self.assertEqual(pulse, (output_dir / 'puls.html').read_bytes())
@@ -4070,14 +3945,10 @@ class BuildClockAndWeekTests(unittest.TestCase):
         entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])]
         for entry in entries:
             entry["report"]["validation_summary"] = {"xml_top_count": 1, "xml_speech_count": 1}
-        markup = puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
+        markup = puls_page.page(entries, today=date(2026, 9, 15), week=(2026, 24))
         self.assertIn("open-parlament", markup)
-        # The footer describes the SQLite file only when there is one to download.
-        self.assertNotIn("Die SQLite-Datei enthält", markup)
-        with_download = puls_page.page(entries, database_href="https://example.org/a.sqlite.gz", today=date(2026, 9, 15), week=(2026, 24))
-        self.assertIn("Die SQLite-Datei enthält", with_download)
         with self.assertRaises(ValueError):
-            puls_page.page(entries, database_href=None, week=(2025, 1))
+            puls_page.page(entries, week=(2025, 1))
 
     def test_cli_parses_the_new_flags(self) -> None:
         with mock.patch.object(sys, "argv", ["build", "--offline", "--today", "2026-09-15", "--week", "2026-24"]):
@@ -4118,29 +3989,29 @@ class BuildClockAndWeekTests(unittest.TestCase):
         older = self._entry("2026-05-20", "21/70", [self._item(1, [("SPD", 100), ("CDU/CSU", 100)])])
         newest = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)] * 3), self._item(2, [("AfD", 100)])])
         entries = [newest, older]
-        pinned = puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
-        again = puls_page.page(entries, database_href=None, today=datetime(2026, 9, 15, 23, 59), week=(2026, 24))
+        pinned = puls_page.page(entries, today=date(2026, 9, 15), week=(2026, 24))
+        again = puls_page.page(entries, today=datetime(2026, 9, 15, 23, 59), week=(2026, 24))
         self.assertEqual(pinned, again)
-        self.assertIn("Wochenvergleich", pinned)
+        self.assertIn('id="wochenvergleich"', pinned)
         # 1789453800 is 2026-09-15 06:30 UTC.
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "1789453800"}):
-            via_epoch = puls_page.page(entries, database_href=None, week=(2026, 24))
+            via_epoch = puls_page.page(entries, week=(2026, 24))
         self.assertEqual(pinned, via_epoch)
-        other_day = puls_page.page(entries, database_href=None, today=date(2026, 6, 16), week=(2026, 24))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
-        other_week = puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 21))
+        other_day = puls_page.page(entries, today=date(2026, 6, 16), week=(2026, 24))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+        other_week = puls_page.page(entries, today=date(2026, 9, 15), week=(2026, 21))
         self.assertEqual(pinned, other_day)  # without a calendar nothing on the page follows the build date
         self.assertIn("<h1>Ausgewählte Sitzungswoche: KW 21/2026</h1>", other_week)
 
     def test_render_front_page_fails_on_a_bad_epoch_and_on_an_unknown_week_even_for_an_empty_archive(self) -> None:
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "gestern"}):
             with self.assertRaises(ValueError) as caught:
-                puls_page.page([], database_href=None)
+                puls_page.page([])
         self.assertIn("SOURCE_DATE_EPOCH", str(caught.exception))
         with mock.patch.dict(os.environ, {}, clear=True):
-            empty = puls_page.page([], database_href=None)
-        self.assertIn("Es wurden noch keine Sitzungen erzeugt.", empty)
+            empty = puls_page.page([])
+        self.assertIn("In diesem Build gibt es noch keine Sitzung mit Dossier.", empty)
         with self.assertRaises(ValueError) as caught:
-            puls_page.page([], database_href=None, week=(2026, 1))
+            puls_page.page([], week=(2026, 1))
         self.assertIn("vorhanden: keine", str(caught.exception))
 
     def test_resolve_today_edge_cases_for_the_epoch_convention(self) -> None:
@@ -5232,7 +5103,7 @@ class SourceLinkGuardTests(unittest.TestCase):
 
 
 class WeekRadarPageTests(unittest.TestCase):
-    """puls.html as a week radar: header, rows, Außerdem line, band states (build order §9-13)."""
+    """puls.html: heading, the newest vote, the topics, the Sitzungen, the comparison."""
 
     _item = SittingWeekComparisonTests._item
     _entry = SittingWeekComparisonTests._entry
@@ -5294,27 +5165,22 @@ class WeekRadarPageTests(unittest.TestCase):
         ])
         return [fri, thu, wed, older]
 
-    def _render(self, entries=None, *, today=None, features=None, week=None, vote_counts=None) -> str:
+    def _render(self, entries=None, *, today=None, features=None, week=None, vote_counts=None, **kwargs: Any) -> str:
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
             return puls_page.page(
                 entries if entries is not None else self._week(),
-                database_href=None,
                 features=features or all_selection(),
                 today=today or self.TODAY,
                 week=week,
                 vote_counts=vote_counts,
-                coverage=complete_coverage(entries if entries is not None else self._week()),
+                **{"coverage": complete_coverage(entries if entries is not None else self._week()), **kwargs},
             )
 
-    @staticmethod
-    def _section(markup: str, class_name: str) -> str:
-        match = re.search(rf'<section class="{class_name}".*?</section>', markup, re.S)
-        assert match, f"no <section class=\"{class_name}\">"
-        return match.group(0)
+    def _part(self, anchor: str, entries=None, **kwargs: Any) -> Element:
+        return parse_page(self._render(entries, **kwargs)).one("section", id=anchor)
 
-    @staticmethod
-    def _rows(radar: str) -> list[str]:
-        return radar.split('<li class="radar-row"')[1:]
+    def _topics(self, entries=None, **kwargs: Any) -> list[Element]:
+        return self._part("themen", entries, **kwargs).all("li", class_="vrow")
 
     # -- header -----------------------------------------------------------
 
@@ -5325,23 +5191,19 @@ class WeekRadarPageTests(unittest.TestCase):
         heads = set()
         for today in (date(2026, 6, 11), date(2026, 6, 16), date(2026, 7, 7), date(2026, 12, 1)):  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
             markup = self._render(today=today)
-            heads.add(re.search(r'<header class="page-header">(.*?)</header>', markup, re.S).group(1))
+            heads.add((re.search(r"<h1>.*?</h1>", markup).group(0), parse_page(markup).one("section", id="sitzungen").text()))
             visible = re.sub(r"<(style|script)\b.*?</\1>|<[^>]+>", " ", markup, flags=re.S)
-            self.assertNotRegex(visible, r"(?i)\b(heute|gerade|jetzt|läuft|l&auml;uft|bisher)\b")
+            self.assertNotRegex(visible, r"(?i)\b(heute|gerade|jetzt|läuft|bisher)\b")
         self.assertEqual(len(heads), 1)
-        header = heads.pop()
-        self.assertIn("<h1>Letzte Sitzungswoche: KW 24/2026</h1>", header)
-        self.assertIn(
-            '<p class="week-facts">29 Reden in 9 Tagesordnungspunkten · 3 Sitzungen, letztes Protokoll 21/84 vom '
-            '<time datetime="2026-06-12">12.06.2026</time></p>',
-            header,
-        )
+        heading, facts = heads.pop()
+        self.assertEqual(heading, "<h1>Letzte Sitzungswoche: KW 24/2026</h1>")
+        self.assertIn("29 Reden in 9 Tagesordnungspunkten · 3 Sitzungen, letztes Protokoll 21/84 vom 12.06.2026.", facts)
         self.assertIn("<title>open-parlament · Aktuell</title>", markup)
 
     def test_a_build_dated_before_the_week_warns(self) -> None:
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
             self._render(today=date(2026, 6, 1))
-            puls_page.page(self._week(), database_href=None, today=date(2026, 6, 1))
+            puls_page.page(self._week(), today=date(2026, 6, 1))
         self.assertIn("warning: [puls] Auswertung liegt vor der ausgewählten Woche", stderr.getvalue())
 
     # Value: protects=the page says when a Sitzung appears, and for a week whose planned last day lies after its newest
@@ -5371,56 +5233,53 @@ class WeekRadarPageTests(unittest.TestCase):
         markup = self._render(entries, today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
         self.assertIn('letztes Protokoll 21/84 verteilt am <time datetime="2026-06-15">15.06.2026</time>', markup)
 
-    def test_sitting_chips_in_date_order_with_stem_fallback(self) -> None:
+    # Value: protects=the week's Sitzungen stand newest first, each with its own Reden, Tagesordnungspunkte and votes and a link to its Dossier, one without a number named by its page; fails_when=the figures of one Sitzung land on another, or the votes link misses the first voted Tagesordnungspunkt; why_new=the chips and the votes card became one list; seam=puls.page
+    def test_the_sittings_stand_newest_first_with_their_own_figures(self) -> None:
         entries = self._week()
         del entries[2]["report"]["protocol"]["dokumentnummer"]
-        markup = self._render(entries)
-        chips = re.search(r'<nav class="week-chips" aria-label="Sitzungen dieser Woche">(.*?)</nav>', markup, re.S).group(1)
-        self.assertEqual(
-            re.findall(r'<a href="([^"]+)">(.*?)</a>', chips),
-            [
-                ("protocols/plenarprotokoll-21-82.html", '<time datetime="2026-06-10">Mi 10.06.</time> · plenarprotokoll-21-82'),
-                ("protocols/plenarprotokoll-21-83.html", '<time datetime="2026-06-11">Do 11.06.</time> · 21/83'),
-                ("protocols/plenarprotokoll-21-84.html", '<time datetime="2026-06-12">Fr 12.06.</time> · 21/84'),
-            ],
-        )
+        entries[1]["report"]["protocol"]["id"] = "thu"
+        counts = {"thu": SittingVoteCount(frozenset({"vote-1", "vote-2"}), 1, 3)}
+        rows = self._part("sitzungen", entries, vote_counts=counts).all("li", class_="vrow")
+        self.assertEqual([(row.one("time")["datetime"], row.one("h3").text(), row.one("p").text()) for row in rows], [
+            ("2026-06-12", "Sitzung 21/84", "5 Reden · 2 Tagesordnungspunkte"),
+            ("2026-06-11", "Sitzung 21/83", "12 Reden · 4 Tagesordnungspunkte · 2 namentliche Abstimmungen"),
+            ("2026-06-10", "Sitzung plenarprotokoll-21-82", "12 Reden · 3 Tagesordnungspunkte"),
+        ])
+        self.assertEqual([link["href"] for link in rows[1].all("a")],
+                         ["protocols/plenarprotokoll-21-83.html", "protocols/plenarprotokoll-21-83.html#top-3"])
 
     def test_undated_sittings_are_noted_and_warned_about(self) -> None:
         entries = self._week()
         entries.append(self._entry("", "21/90", [self._item(1, [("SPD", 100)])]))
         entries.append(self._entry("kein Datum", "21/91", [self._item(1, [("SPD", 100)])]))
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            markup = puls_page.page(entries, database_href=None, today=self.TODAY)
-        self.assertIn('<p class="week-note">2 neuere Sitzungen ohne Datum nicht ber&uuml;cksichtigt</p>', markup)
+            markup = puls_page.page(entries, today=self.TODAY)
+        self.assertIn('<p class="note">2 neuere Sitzungen ohne Datum nicht berücksichtigt.</p>', markup)
         self.assertIn("warning: [puls] 2 Sitzungen ohne Datum ausgeschlossen (21/90, 21/91)", stderr.getvalue())
         self.assertRegex(stderr.getvalue(), r"\[puls\] KW 24/2026: 3 Sitzungen, 5 Themen, 1 Frageformat, 2 weitere, today=2026-09-15, 2 Sitzungen ohne gültiges Datum")
 
-    def test_only_undated_sittings_render_the_shell_sentence(self) -> None:
+    def test_a_store_without_a_dated_week_says_why(self) -> None:
         entries = [self._entry("", "21/90", [self._item(1, [("SPD", 100)])])]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            markup = puls_page.page(entries, database_href=None, today=self.TODAY)
-        self.assertIn("Die erzeugten Sitzungen tragen kein Datum, ein Wochenradar ist nicht möglich.", markup)
-        self.assertNotIn("Es wurden noch keine Sitzungen erzeugt.", markup)
-        self.assertNotIn('<li class="radar-row"', markup)
+            undated = parse_page(puls_page.page(entries, today=self.TODAY)).one("main")
+        self.assertEqual(undated.one(data_component="gap").text(), "Keine Sitzungswoche Die erzeugten Sitzungen tragen kein Datum. Alle Sitzungen")
         self.assertIn("warning: [puls] kein Wochenradar möglich: keine datierte Sitzung", stderr.getvalue())
-        empty = self._render([])
-        self.assertIn("Es wurden noch keine Sitzungen erzeugt.", empty)
+        empty = parse_page(self._render([])).one("main")
+        self.assertIn("In diesem Build gibt es noch keine Sitzung mit Dossier.", empty.text())
+        for page in (undated, empty):
+            self.assertEqual((page.one("h1").text(), page.all("section", id="themen")), ("Aktuell", []))
 
     def test_zero_speech_week_keeps_the_heading_and_one_note(self) -> None:
         entries = [self._entry("2026-06-12", "21/84", [dict(self._item(1, []), xml_speech_count=0), dict(self._item(2, []), xml_speech_count=0)])]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            markup = puls_page.page(entries, database_href=None, today=self.TODAY)
-        radar = self._section(markup, "radar")
-        self.assertIn("<h2 id=\"radar-h2\">Wor&uuml;ber am meisten gesprochen wurde</h2>", radar)
-        self.assertIn('<p class="week-note">In dieser Woche wurden keine Reden extrahiert.</p>', radar)
-        self.assertNotIn("radar-method", radar)
-        self.assertNotIn("radar-row", radar)
-        self.assertNotIn("radar-also", radar)
+            markup = puls_page.page(entries, today=self.TODAY)
+        topics = parse_page(markup).one("section", id="themen")
+        self.assertEqual(topics.text(), "Meiste Reden In dieser Woche wurden keine Reden extrahiert.")
         self.assertIn("0 Reden in 2 Tagesordnungspunkten", markup)
         self.assertIn("warning: [puls] KW 24/2026: keine Reden extrahiert (leere Eingabe oder Extraktion), Abruf prüfen", stderr.getvalue())
 
     # Value: protects=a week with only Fragestunde/Befragung turns and no Reden still lists those turns in the Außerdem line instead of saying only that nothing was extracted;
-    #   fails_when=render_radar_section's zero-Reden branch drops render_radar_also again, or keeps the "keine Reden" note without saying that questions and answers exist;
+    #   fails_when=topics_section's zero-Reden branch drops also_line again, or keeps the "keine Reden" note without saying that questions and answers exist;
     #   why_new=test_zero_speech_week only has items with no Beiträge, so the branch never met a question format; seam=none
     def test_a_week_of_only_question_turns_lists_them_in_the_also_line(self) -> None:
         item = dict(
@@ -5432,112 +5291,74 @@ class WeekRadarPageTests(unittest.TestCase):
         )
         entries = [self._entry("2026-06-12", "21/84", [item])]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-            markup = puls_page.page(entries, database_href=None, today=self.TODAY)
-        radar = self._section(markup, "radar")
-        self.assertIn("In dieser Woche wurden keine Reden extrahiert, nur Fragen und Antworten aus Frageformaten.", radar)
-        self.assertIn("Fragestunde</a> · 2 Fragen, 3 Antworten", radar)
-        self.assertNotIn("radar-row", radar)
+            markup = puls_page.page(entries, today=self.TODAY)
+        topics = parse_page(markup).one("section", id="themen")
+        self.assertIn("In dieser Woche wurden keine Reden extrahiert, nur Fragen und Antworten aus Frageformaten.", topics.text())
+        self.assertIn("Fragestunde · 2 Fragen, 3 Antworten", topics.text())
+        self.assertEqual(topics.all("li", class_="vrow"), [])
 
     # -- radar rows -------------------------------------------------------
 
     def test_rows_rank_across_the_three_sittings_with_one_denominator(self) -> None:
-        markup = self._render()
-        radar = self._section(markup, "radar")
-        self.assertIn("Anteil an allen 29 Reden; Frageformate wie die Befragung der Bundesregierung (einleitend BMJ) (6 Reden, 4 Fragen, 3 Antworten) werden nicht als Thema gerankt, und ihre Fragen und Antworten sind keine Reden.", radar)
-        rows = self._rows(radar)
-        self.assertEqual(len(rows), 5)
-        self.assertEqual(
-            [re.search(r'<strong>(\d+ Reden?)</strong><small>([^<]+)</small>', row).groups() for row in rows],
-            [("7 Reden", "24,1% der Woche"), ("4 Reden", "13,8% der Woche"), ("3 Reden", "10,3% der Woche"), ("3 Reden", "10,3% der Woche"), ("3 Reden", "10,3% der Woche")],
-        )
-        self.assertEqual([re.search(r'style="width:([\d.]+)%"', row).group(1) for row in rows], ["100.00", "57.14", "42.86", "42.86", "42.86"])
-        self.assertEqual(
-            [re.search(r'class="radar-open"><a href="([^"]+)">', row).group(1) for row in rows],
-            [
-                "protocols/plenarprotokoll-21-83.html#top-1",
-                "protocols/plenarprotokoll-21-83.html#top-2",
-                "protocols/plenarprotokoll-21-84.html#top-1",
-                "protocols/plenarprotokoll-21-82.html#top-2",
-                "protocols/plenarprotokoll-21-82.html#top-3",
-            ],
-        )
-        self.assertIn("Do 11.06. · Tagesordnungspunkt 1 · Debatte im Protokoll öffnen", rows[0])
-        self.assertNotIn("Aufmerksamkeit", radar)
-        self.assertNotIn("Neu auf der Tagesordnung", radar)
-        # No rank ordinals: the rows are an unordered list with ids only.
-        self.assertIn('<ul class="radar-list">', radar)
-        self.assertNotIn("<ol", radar)
+        topics = self._part("themen")
+        self.assertIn("Anteil an allen 29 Reden; Frageformate wie die Befragung der Bundesregierung (einleitend BMJ) (6 Reden, 4 Fragen, 3 Antworten) werden nicht als Thema gerankt, und ihre Fragen und Antworten sind keine Reden.", topics.text())
+        rows = topics.all("li", class_="vrow")
+        self.assertEqual([(row["id"], row.one("time")["datetime"], row.one(data_component="share").text(), row.one("h3").one("a")["href"]) for row in rows], [
+            ("thema-1", "2026-06-11", "7 Reden 24,1% der Woche", "protocols/plenarprotokoll-21-83.html#top-1"),
+            ("thema-2", "2026-06-11", "4 Reden 13,8% der Woche", "protocols/plenarprotokoll-21-83.html#top-2"),
+            ("thema-3", "2026-06-12", "3 Reden 10,3% der Woche", "protocols/plenarprotokoll-21-84.html#top-1"),
+            ("thema-4", "2026-06-10", "3 Reden 10,3% der Woche", "protocols/plenarprotokoll-21-82.html#top-2"),
+            ("thema-5", "2026-06-10", "3 Reden 10,3% der Woche", "protocols/plenarprotokoll-21-82.html#top-3"),
+        ])
+        # The line is the share of the week, the figure beside it, not a share of the biggest topic.
+        self.assertEqual(rows[1].one("i", style="--n:4;--of:29").text(), "")
 
-    def test_lead_title_row_with_twins_and_the_heading_in_the_title_attribute(self) -> None:
-        row = self._rows(self._section(self._render(), "radar"))[0]
-        self.assertIn('<span class="eyebrow">Gesetzgebung · 1. Beratung · mit 2 Anträgen</span>', row)
-        self.assertIn(
-            '<strong class="radar-title"><a href="protocols/plenarprotokoll-21-83.html#top-1" '
-            'title="Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zur Sache">Gesetz zur Sache</a></strong>',
-            row,
-        )
-        self.assertIn('<p class="radar-siblings">mit: Begleitantrag eins · Begleitantrag zwei</p>', row)
-        self.assertNotIn("Erste Beratung des von", row.split("radar-title")[1].split("</strong>")[1])
+    def test_a_row_with_a_lead_title_names_its_kind_place_and_companions(self) -> None:
+        row = self._topics()[0]
+        self.assertEqual(row.one("h3").text(), "Gesetz zur Sache")
+        self.assertEqual([note.text() for note in row.all("p", class_="note")], [
+            "Gesetzgebung · 1. Beratung · mit 2 Anträgen · Tagesordnungspunkt 1",
+            "mit: Begleitantrag eins · Begleitantrag zwei",
+            "namentlich abgestimmt",
+        ])
 
-    def test_equal_weight_row_links_the_label_and_lists_titles_alike(self) -> None:
-        row = self._rows(self._section(self._render(), "radar"))[1]
-        self.assertNotIn('<strong class="radar-title">', row)
-        self.assertIn(
-            '<span class="eyebrow"><a href="protocols/plenarprotokoll-21-83.html#top-2" title="Beratung der Anträge zur Bildung">'
-            "Antrag · Beratung · 4 Anträge gemeinsam</a></span>",
-            row,
-        )
-        titles = re.search(r'<ul class="radar-titles">(.*?)</ul>', row, re.S).group(1)
-        self.assertEqual(
-            re.findall(r'<li class="radar-group-title">([^<]+)</li>', titles),
-            ["Bildung bezahlbar machen", "Zukunftsinvestitionen statt Kürzungen", "BAföG stärken"],
-        )
-        self.assertIn(
-            '<li class="radar-group-more"><a href="protocols/plenarprotokoll-21-83.html#top-2" title="Studienstarthilfe ausweiten">und 1 weitere</a></li>',
-            titles,
-        )
-        # The heading is only ever a title attribute, never a visible title.
-        self.assertEqual(row.count("Beratung der Anträge zur Bildung"), 1)
-        self.assertNotIn(">Beratung der Anträge zur Bildung<", row)
+    # Value: protects=the count behind the titles that fit under a leading title is the number of titles not shown; fails_when=the leading title or the shown ones are counted among the rest; why_new=a mutation of the count passed every test (2027-01-02); seam=puls.page
+    def test_titles_beyond_the_limit_under_a_lead_title_are_counted(self) -> None:
+        twins = [(f"B{number}", f"Begleitantrag {number}", "Antrag", "Beratung") for number in range(1, 6)]
+        entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)], [self._pos("G1", "Gesetz zur Sache", "Gesetzgebung", "1. Beratung", twins=twins)])])]
+        row, = self._topics(entries)
+        self.assertEqual(row.one("h3").text(), "Gesetz zur Sache")
+        self.assertEqual(row.all("p", class_="note")[1].text(), "mit: Begleitantrag 1 · Begleitantrag 2 · Begleitantrag 3 · und 2 weitere")
+
+    def test_an_equal_weight_row_is_headed_by_its_kind_and_lists_titles_alike(self) -> None:
+        row = self._topics()[1]
+        self.assertEqual(row.one("h3").text(), "Antrag · Beratung · 4 Anträge gemeinsam")
+        self.assertEqual(row.all("p", class_="note")[0].text(), "Tagesordnungspunkt 2")
+        titles = row.one(data_component="prose").all("li")
+        self.assertEqual([title.text() for title in titles],
+                         ["Bildung bezahlbar machen", "Zukunftsinvestitionen statt Kürzungen", "BAföG stärken", "und 1 weitere"])
+        self.assertEqual(titles[-1].one("a")["href"], "protocols/plenarprotokoll-21-83.html#top-2")
+        # The Protokoll's heading names no title of its own, so it is not shown.
+        self.assertNotIn("Beratung der Anträge zur Bildung", row.text())
 
     def test_trace_links_only_the_earlier_occurrence(self) -> None:
-        rows = self._rows(self._section(self._render(), "radar"))
-        self.assertIn(
-            '<p class="radar-trace">Fortgesetzt: <a href="protocols/plenarprotokoll-21-80.html#top-1">1. Beratung in KW 21/2026</a> &rarr; Beratung in KW 24/2026</p>',
-            rows[1],
-        )
-        self.assertEqual(sum("radar-trace" in row for row in rows), 1)
+        markup = self._render()
+        self.assertEqual(re.findall(r'<p class="note">(Fortgesetzt: .*?)</p>', markup),
+                         ['Fortgesetzt: <a href="protocols/plenarprotokoll-21-80.html#top-1">1. Beratung in KW 21/2026</a> → Beratung in KW 24/2026'])
+        self.assertIn("Fortgesetzt", self._topics()[1].text())
 
-    def test_who_stack_legend_short_names(self) -> None:
-        rows = self._rows(self._section(self._render(), "radar"))
-        self.assertIn('<p class="radar-legend">CDU/CSU 3 · Grüne 2 · AfD 2</p>', rows[0])
-        stack = re.search(r'<div aria-hidden="true"><div class="who-stack">(.*?)</div></div>', rows[0]).group(1)
-        self.assertEqual(re.findall(r'width:([\d.]+)%', stack), ["42.86", "28.57", "28.57"])
-        self.assertIn('title="BÜNDNIS 90/DIE GRÜNEN: 2"', stack)
+    # Value: protects=who spoke stands in the one order of the site, seats first, with the name spelled out, whatever the counts are; fails_when=the line is ranked by count or a role outside the Zusammenschlüsse stands between them; why_new=DESIGN.md "One order of the Fraktionen"; seam=puls.page
+    def test_who_spoke_stands_in_seat_order(self) -> None:
+        entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("fraktionslos", 9), ("SPD", 9), ("SPD", 9), ("BSW", 9), ("CDU/CSU", 9)])])]
+        row, = self._topics(entries, seat_order=("CDU/CSU", "AfD", "SPD"))
+        self.assertEqual([item.text() for item in row.one(data_component="fraktion-counts").all("li")], ["CDU/CSU 1", "SPD 2", "Gruppe BSW 1", "fraktionslos 1"])
 
-    def test_summary_block_is_unconditional_and_receipts_point_at_the_dossier(self) -> None:
-        with_summaries = self._rows(self._section(self._render(), "radar"))[0]
-        self.assertIn('<div class="radar-summary"><p>Die Koalition warb für das Gesetz, die Opposition hielt dagegen.</p>', with_summaries)
-        receipts = re.search(r'<p class="radar-receipts">(.*?)</p>', with_summaries).group(1)
-        self.assertEqual(
-            receipts,
-            '<a href="protocols/plenarprotokoll-21-83.html#speech-1-R1">R-1 · S. 100A</a>'
-            "<span>R-2 · S. 101</span>"
-            '<a href="https://dserver.bundestag.de/btp/21/21083.pdf">Originalprotokoll</a>',
-        )
-        without = self._rows(self._section(self._render(features=default_selection()), "radar"))[0]
-        self.assertIn("radar-summary", without)
-        # Rows without a usable summary have no slot at all.
-        self.assertEqual(sum("radar-summary" in row for row in self._rows(self._section(self._render(), "radar"))), 1)
+    def test_no_summary_written_by_a_model_stands_on_the_page(self) -> None:
+        self.assertNotIn("Die Koalition warb für das Gesetz", self._render())
 
-    def test_vote_badge_is_unconditional(self) -> None:
-        rows = self._rows(self._section(self._render(), "radar"))
-        self.assertIn('<a class="badge radar-badge" href="bundestag.html#abstimmen">namentlich abgestimmt</a>', rows[0])
-        # A visited badge keeps its amber: the global a:visited rule outranks .radar-badge.
-        self.assertIn(".radar-badge:visited {", self._render())
-        self.assertEqual(sum("radar-badge" in row for row in rows), 1)
-        without = self._rows(self._section(self._render(features=default_selection()), "radar"))
-        self.assertEqual(sum("radar-badge" in row for row in without), 1)
+    def test_a_voted_topic_links_how_to_read_the_votes(self) -> None:
+        linked = [bool(row.all("a", href="bundestag.html#abstimmen")) for row in self._topics()]
+        self.assertEqual(linked, [True, False, False, False, False])
 
     def test_api_titles_and_headings_are_escaped(self) -> None:
         entries = [self._entry("2026-06-12", "21/84", [
@@ -5546,18 +5367,15 @@ class WeekRadarPageTests(unittest.TestCase):
         markup = self._render(entries)
         self.assertNotIn("<script>alert(1)</script>", markup)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt; &amp; Co", markup)
-        self.assertIn('title="&lt;b&gt;fett&lt;/b&gt;"', markup)
+        self.assertNotIn("<b>fett</b>", markup)
 
     # -- Außerdem line ----------------------------------------------------
 
     def test_ausserdem_line_formats_and_remaining(self) -> None:
-        radar = self._section(self._render(), "radar")
-        self.assertIn(
-            '<p class="radar-also">Außerdem, nicht als Thema gerankt: '
-            '<a href="protocols/plenarprotokoll-21-82.html#top-1">Befragung der Bundesregierung (einleitend BMJ)</a> · 6 Reden, 4 Fragen, 3 Antworten · 20,7% (Mi 10.06., TOP 1) · '
-            'Weitere 2 Tagesordnungspunkte: <a href="protocols/plenarprotokoll-21-83.html">21/83</a> (1) · <a href="protocols/plenarprotokoll-21-84.html">21/84</a> (1)</p>',
-            radar,
-        )
+        line = self._part("themen").all("p", class_="note")[-1]
+        self.assertEqual(line.text(), "Außerdem, nicht als Thema gerankt: Befragung der Bundesregierung (einleitend BMJ) · 6 Reden, 4 Fragen, 3 Antworten · 20,7% (Mi 10.06., Tagesordnungspunkt 1) · Weitere 2 Tagesordnungspunkte: 21/83 (1) · 21/84 (1)")
+        self.assertEqual([link["href"] for link in line.all("a")],
+                         ["protocols/plenarprotokoll-21-82.html#top-1", "protocols/plenarprotokoll-21-83.html", "protocols/plenarprotokoll-21-84.html"])
 
     # Value: protects=a radar row and an "Außerdem" entry name the item as the Protokoll and the linked card do, not by its place in the file; fails_when=the label is built from the index ("Tagesordnungspunkt 1" for the card "Tagesordnungspunkt 22" in 21/116); why_new=the fixtures gave every item a top_id equal to its index; seam=none
     def test_radar_names_an_item_by_its_printed_label(self) -> None:
@@ -5568,13 +5386,10 @@ class WeekRadarPageTests(unittest.TestCase):
             {**self._item(4, []), "top_id": "Tagesordnungspunkt 2", "heading": "Fragestunde",
              "question_formats": ["fragestunde"], "xml_contributions": [{"kind": "fragestunde_frage"}]},
         ])]
-        radar = self._section(self._render(entries), "radar")
-        self.assertEqual(re.findall(r'radar-open"><a href="[^"]*#(top-\d+)">([^<]*)</a>', radar), [
-            ("top-1", "Mi 10.06. · Tagesordnungspunkt 22 · Debatte im Protokoll öffnen"),
-            ("top-2", "Mi 10.06. · Zusatzpunkt 5 · Debatte im Protokoll öffnen"),
-            ("top-3", "Mi 10.06. · Debatte im Protokoll öffnen"),
-        ])
-        self.assertIn("(Mi 10.06., TOP 2)", radar)
+        rows = self._topics(entries)
+        self.assertEqual([(row.one("h3").one("a")["href"].split("#")[1], row.all("p", class_="note")[0].text()) for row in rows], [
+            ("top-1", "Antrag · Beratung · Tagesordnungspunkt 22"), ("top-2", "Antrag · Beratung · Zusatzpunkt 5"), ("top-3", "Antrag · Beratung")])
+        self.assertIn("(Mi 10.06., Tagesordnungspunkt 2)", self._part("themen", entries).text())
 
     def test_ausserdem_line_formats_only(self) -> None:
         entries = [self._entry("2026-06-10", "21/82", [
@@ -5586,132 +5401,135 @@ class WeekRadarPageTests(unittest.TestCase):
             },
             self._item(2, [("SPD", 100)] * 3, [self._pos("K1", "KI-Antrag")]),
         ])]
-        radar = self._section(self._render(entries), "radar")
-        self.assertIn('<p class="radar-also">Außerdem, nicht als Thema gerankt: <a href="protocols/plenarprotokoll-21-82.html#top-1">Fragestunde</a> · 2 Fragen, 3 Antworten (Mi 10.06., TOP 1)</p>', radar)
-        self.assertNotIn("Weitere", radar)
+        self.assertEqual(self._part("themen", entries).all("p", class_="note")[-1].text(),
+                         "Außerdem, nicht als Thema gerankt: Fragestunde · 2 Fragen, 3 Antworten (Mi 10.06., Tagesordnungspunkt 1)")
 
     def test_ausserdem_line_remaining_only_and_singular(self) -> None:
         items = [self._item(i, [("SPD", 100)] * (7 - i), [self._pos(f"P{i}", f"Punkt {i}")]) for i in range(1, 7)]
         entries = [self._entry("2026-06-10", "21/82", items)]
-        radar = self._section(self._render(entries), "radar")
-        self.assertIn('<p class="radar-also">1 weiterer Tagesordnungspunkt: <a href="protocols/plenarprotokoll-21-82.html">21/82</a> (1)</p>', radar)
-        self.assertNotIn("Außerdem", radar)
+        topics = self._part("themen", entries)
+        self.assertEqual(topics.all("p", class_="note")[-1].text(), "1 weiterer Tagesordnungspunkt: 21/82 (1)")
+        self.assertNotIn("Außerdem", topics.text())
 
     def test_ausserdem_line_absent_without_formats_or_remaining(self) -> None:
         entries = [self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 100)] * 2, [self._pos("K1", "KI-Antrag")])])]
-        self.assertNotIn("radar-also", self._section(self._render(entries), "radar"))
+        topics = self._part("themen", entries).text()
+        self.assertNotIn("Außerdem", topics)
+        self.assertNotIn("weiterer Tagesordnungspunkt", topics)
 
     # -- Wochenvergleich band ---------------------------------------------
 
-    def test_votes_card_counts_distinct_votes_across_the_week(self) -> None:
+    VOTE = {"id": "7", "rank": 1, "date": "2026-06-11", "title": "Gesetz zur Sache", "application_result": "accepted",
+            "result_source": "official", "inverted": None, "total": {"yes": 300, "no": 200, "abstain": 10, "absent": 120}}
+
+    # Value: protects=the newest vote leads the page with its outcome, its counts and a link to the vote, and the week's votes are counted once each across its Sitzungen; fails_when=a vote shared by two Tagesordnungspunkte or Sitzungen counts twice, or the lead names another vote; why_new=the votes card became the vote lead and the list of Sitzungen; seam=puls.page
+    def test_the_newest_vote_leads_and_the_weeks_votes_are_counted_once(self) -> None:
         entries = self._week()
         for number, entry in enumerate(entries):
             entry["report"]["protocol"]["id"] = str(number)
-        # Friday's two TOPs share vote-2; the store counts a vote once per sitting and the card once per week.
-        counts = {"0": SittingVoteCount(frozenset({"vote-2", "vote-3"}), 2, 1), "1": SittingVoteCount(frozenset({"vote-1"}), 1, 1)}
-        band = self._section(self._render(entries, vote_counts=counts), "week-compare")
-        card = re.search(r'<article class="week-card votes-card" id="abstimmungen">(.*?)</article>', band, re.S).group(1)
-        self.assertIn('<span class="eyebrow">Erfasst</span>', card)
-        self.assertIn("<h3>Namentliche Abstimmungen</h3>", card)
-        self.assertIn('<p class="week-text">3 namentliche Abstimmungen in 3 Tagesordnungspunkten dieser Woche</p>', card)
-        self.assertEqual(
-            re.findall(r'<li class="vote-row"><a href="([^"]+)">([^<]+)</a></li>', card),
-            [
-                ("protocols/plenarprotokoll-21-83.html#top-1", "21/83 · 1 Abstimmung"),
-                ("protocols/plenarprotokoll-21-84.html#top-1", "21/84 · 2 Abstimmungen"),
-            ],
-        )
-        self.assertNotIn("Vergleichsdaten", card)
-        self.assertNotIn("Sitzungsbelege", card)
+        counts = {"0": SittingVoteCount(frozenset({"vote-2", "vote-3"}), 2, 1), "1": SittingVoteCount(frozenset({"vote-1", "vote-2"}), 1, 1)}
+        page = parse_page(self._render(entries, vote_counts=counts, votes_complete=frozenset("0123"),
+                                       newest_vote={"vote": self.VOTE, "href": "../protocols/plenarprotokoll-21-83.html#vote-7"}))
+        lead = page.one(id="abstimmungen")
+        self.assertEqual(lead.text(), "Letzte namentliche Abstimmung: 11.06.2026 Angenommen Gesetz zur Sache 300 Ja, 200 Nein, 10 Enthaltungen, 120 nicht abgegeben")
+        self.assertEqual(lead.one("a")["href"], "protocols/plenarprotokoll-21-83.html#vote-7")
+        self.assertIn("In KW 24/2026 gab es 3 namentliche Abstimmungen in 3 Tagesordnungspunkten.", page.one(id="sitzungen").text())
 
-    def test_votes_card_singulars_and_empty_state(self) -> None:
-        voted = self._week()
-        voted[1]["report"]["protocol"]["id"] = "thu"
-        counts = {"thu": SittingVoteCount(frozenset({"vote-1"}), 1, 1)}
-        card = re.search(r'<article class="week-card votes-card".*?</article>', self._render(voted, vote_counts=counts), re.S).group(0)
-        self.assertIn("1 namentliche Abstimmung in 1 Tagesordnungspunkt dieser Woche", card)
-        entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])]
-        markup = self._render(entries)
-        card = re.search(r'<article class="week-card votes-card".*?</article>', markup, re.S).group(0)
-        self.assertIn("Keine namentlichen Abstimmungen in dieser Woche erfasst.", card)
-        self.assertIn('<a class="feature-link" href="protocols/plenarprotokoll-21-84.html">Sitzungsbelege pr&uuml;fen</a>', card)
-        # Not built at all without the votes Baustein; present in both band states with it.
-        self.assertNotIn('<article class="week-card votes-card"', self._render(entries, features=default_selection()))
-        self.assertIn('id="abstimmungen"', self._section(self._render(entries), "week-compare"))
-        self.assertIn('id="abstimmungen"', self._section(self._render(), "week-compare"))
+    # Value: protects=the lead of the page says what a Ja meant and where its outcome comes from; fails_when=an inverted vote stands there without "Ja heißt hier: gegen den Antrag.", or a computed outcome without its note; why_new=the words and the strip are tested, their use on the page was not; seam=puls.page
+    def test_the_newest_vote_says_what_a_ja_meant_and_where_its_outcome_comes_from(self) -> None:
+        vote = {**self.VOTE, "inverted": True, "application_result": "rejected", "result_source": "derived"}
+        lead = self._part("abstimmungen", newest_vote={"vote": vote, "href": None}).text()
+        self.assertIn("Antrag abgelehnt", lead)
+        self.assertIn("Ja heißt hier: gegen den Antrag.", lead)
+        self.assertIn("Aus den Stimmenzahlen berechnet (Ja gegen Nein), kein amtliches Ergebnis eindeutig zugeordnet.", lead)
 
-    def test_no_comparison_state_renders_the_current_week_without_deltas(self) -> None:
+    # Value: protects=a week is said to have no vote only when every Sitzung of it is in and searched to the end; fails_when=an unfinished search, a missing Sitzung or a planned day still to come reads as "keine namentliche Abstimmung", or the votes found so far as all of them; why_new=absent is not zero (review-checklist class 5); seam=puls.page
+    def test_no_vote_is_claimed_only_for_a_week_that_is_all_in(self) -> None:
+        entries = self._week()[1:3]
+        for number, entry in enumerate(entries):
+            entry["report"]["protocol"]["id"] = str(number)
+        none, unfinished = "In KW 24/2026 gab es keine namentliche Abstimmung.", "Die Abstimmungen aus KW 24/2026 sind noch nicht vollständig abgerufen."
+        found = "In KW 24/2026 gab es 1 namentliche Abstimmung in 1 Tagesordnungspunkt."
+        one = {"0": SittingVoteCount(frozenset({"vote-1"}), 1, 1)}
+        friday = {"version": 1, "years": {"2026": [["2026-06-08", "2026-06-12"]]}}
+        newest = {"vote": self.VOTE, "href": None}
+        days = [(entry["report"]["protocol"]["dokumentnummer"], 21, date.fromisoformat(entry["report"]["protocol"]["datum"])) for entry in entries]
+        missing = SittingCoverage.build(days, [*days, ("21/99", 21, date(2026, 6, 8))], self.TODAY)
+        partly = "Für die Sitzungen mit Dossier aus KW 24/2026 ist keine namentliche Abstimmung verzeichnet."
+        counted = "Gezählt sind nur Sitzungen mit Dossier."
+        for name, kwargs, expected, place in (
+            ("a Sitzung missing, none", {"votes_complete": frozenset("01"), "coverage": missing}, partly, "abstimmungen"),
+            ("a Sitzung missing, one", {"votes_complete": frozenset("01"), "vote_counts": one, "coverage": missing}, f"{found} {counted}", "abstimmungen"),
+            ("no list of the Sitzungen, one", {"votes_complete": frozenset("01"), "vote_counts": one, "coverage": SittingCoverage()}, f"{found} {counted}", "abstimmungen"),
+            ("all in, none", {"votes_complete": frozenset("01")}, none, "abstimmungen"),
+            ("all in, one", {"votes_complete": frozenset("01"), "vote_counts": one}, found, "sitzungen"),
+            ("one search unfinished", {"votes_complete": frozenset("0")}, unfinished, "abstimmungen"),
+            ("one search unfinished, one found", {"votes_complete": frozenset("0"), "vote_counts": one}, f"{found} {unfinished}", "abstimmungen"),
+            ("a planned day to come", {"votes_complete": frozenset("01"), "sitzungskalender_cache": friday}, unfinished, "abstimmungen"),
+        ):
+            with self.subTest(name):
+                page = parse_page(self._render(entries, newest_vote=newest, **kwargs))
+                self.assertIn(expected, page.one(id=place).text())
+                self.assertEqual(page.text().count("In KW 24/2026 gab es"), 0 if expected in (unfinished, partly) else 1)
+                self.assertEqual(unfinished in page.text(), unfinished in expected)
+
+    def test_a_store_without_votes_says_so_and_a_build_without_the_feature_has_no_lead(self) -> None:
+        lead = parse_page(self._render()).one(id="abstimmungen")
+        self.assertIn("Keine namentliche Abstimmung In diesem Build gibt es noch keine namentliche Abstimmung.", lead.text())
+        without = parse_page(self._render(features=default_selection()))
+        self.assertEqual(without.all(id="abstimmungen"), [])
+        self.assertNotIn("namentliche Abstimmung", without.text())
+
+    def test_no_comparison_state_renders_the_current_week_alone(self) -> None:
         entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100), ("AfD", 100)]), self._item(2, [("SPD", 100), ("AfD", 100), ("CDU/CSU", 100)])])]
-        band = self._section(self._render(entries), "week-compare")
-        self.assertIn('<h2 id="wochenvergleich-h2">Noch keine Vergleichswoche</h2>', band)
-        self.assertIn("<h3>Wochenpuls</h3>", band)
-        self.assertIn("<h3>Redeanteil der Fraktionen und Gruppen</h3>", band)
-        self.assertEqual(re.findall(r"<span>(Reden|Tagesordnungspunkte|Redetext \(Zeichen\))</span>", band), ["Reden", "Tagesordnungspunkte", "Redetext (Zeichen)"])
-        metrics = re.search(r'<div class="week-metrics">(.*?)</div>\s*<p class="week-note">', band, re.S).group(1)
-        self.assertNotIn('class="week-delta', band)
-        self.assertNotIn('class="week-metric-foot"', band)
-        self.assertIn("<strong>5</strong>", metrics)
-        self.assertIn("<strong>2</strong>", metrics)
-        self.assertNotIn("<em>", metrics)
-        self.assertNotIn("week-spark", band)
-        self.assertNotIn("Debattenprofil", band)
-        self.assertIn("Anteil an allen Reden der Woche.", band)
-        self.assertIn('<li class="week-row">', band)
-        self.assertEqual((band.count("<strong>40,0%</strong>"), band.count("<strong>20,0%</strong>")), (2, 1))
+        band = self._part("wochenvergleich", entries)
+        self.assertEqual(table_rows(band), [["Gezählt", "KW 24/2026"], ["Reden", "5"], ["Tagesordnungspunkte", "2"], ["Redetext (Zeichen)", "500"]])
+        self.assertEqual(sorted(shares(band)), ["AfD 40,0%", "CDU/CSU 20,0%", "SPD 40,0%"])
+        self.assertIn("Anteil an allen Reden der Woche.", band.text())
+        for absent in ("Debattenprofil", "Reden je Woche", "Veränderung"):
+            self.assertNotIn(absent, band.text())
 
-    def test_weekday_comparison_shows_deltas_and_subset_note(self) -> None:
+    def test_weekday_comparison_shows_changes_and_says_what_it_compares(self) -> None:
         entries = self._week()
         entries.append(self._entry("2026-05-22", "21/81", [self._item(1, [("SPD", 100)] * 2)]))
-        band = self._section(self._render(entries), "week-compare")
-        self.assertIn("Für Wochenpuls und Redeanteil verglichen: Do–Fr beider Wochen.", band)
-        self.assertIn("Verlauf über alle Wochentage: Reden je Woche, letzte 2 Wochen mit Dossier bis KW 24/2026.", band)
-        metrics = re.search(r'<div class="week-metrics">(.*?)</div>\s*<div class="week-spark', band, re.S).group(1)
-        self.assertNotIn("n/a", metrics)
-        self.assertIn("Anteil an allen Reden der verglichenen Sitzungstage", band)
-        self.assertNotIn("Tagesmischung", band)
-        shares = re.search(r'<h3>Redeanteil der Fraktionen und Gruppen</h3>(.*?)</article>', band, re.S).group(1)
-        self.assertRegex(shares, r'<span class="week-delta (up|down|flat)">')
+        band = self._part("wochenvergleich", entries)
+        self.assertIn("Für Wochenpuls und Redeanteil verglichen: Do–Fr beider Wochen.", band.text())
+        self.assertIn("Reden je Woche, letzte 2 Wochen mit Dossier bis KW 24/2026, über alle Wochentage.", band.text())
+        self.assertEqual(table_rows(block(band, "Wochenpuls"))[1], ["Reden", "17", "4", "+325,0%"])
+        # The same week has 29 Reden under "Reden je Woche", so the table names the days it counts.
+        self.assertEqual(block(band, "Wochenpuls").one("caption").text(), "Umfang beider Wochen, nur Do–Fr")
+        self.assertIn("Anteil an allen Reden der verglichenen Sitzungstage, Veränderung in Prozentpunkten gegenüber KW 21/2026.", band.text())
+        self.assertTrue(all(re.search(r"%, [+−±]", line) for line in shares(band)), shares(band))
 
-    def test_equal_sitting_counts_keep_the_delta_chips(self) -> None:
+    # Value: protects=the Vorgänge under "Wieder auf der Tagesordnung" are the ones called last, newest first, as the sentence below them says; fails_when=the five are picked by Vorgang id, so one of the week's last day is left out while earlier ones stand there (KW 51/2026 left out the IP-Adressspeicherung of 18.12.); why_new=each row now starts with its date; seam=puls.page
+    def test_the_returning_vorgaenge_shown_are_the_last_called_ones(self) -> None:
+        names = [f"V{number}" for number in range(1, 8)]
+        entries = [
+            self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)], [self._pos(name, f"Antrag {name}") for name in names[5:]])]),
+            self._entry("2026-06-11", "21/83", [self._item(1, [("SPD", 100)], [self._pos(name, f"Antrag {name}") for name in names[:5]])]),
+            self._entry("2026-05-22", "21/81", [self._item(1, [("SPD", 100)], [self._pos(name, f"Antrag {name}") for name in names])]),
+        ]
+        part = block(self._part("wochenvergleich", entries), "Wieder auf der Tagesordnung")
+        self.assertEqual([(row.one("time")["datetime"], row.one("h4").text()) for row in part.all("li", class_="vrow")],
+                         [("2026-06-12", "Antrag V6"), ("2026-06-12", "Antrag V7"), ("2026-06-11", "Antrag V1"), ("2026-06-11", "Antrag V2"), ("2026-06-11", "Antrag V3")])
+        self.assertIn("Angezeigt sind die 5 zuletzt fortgesetzten.", part.text())
+
+    # Value: protects=a returning Vorgang names its first call, then its latest, each linked to its own Dossier; fails_when=the two links change places; why_new=a mutation of the order passed every test (2027-01-02); seam=puls.page
+    def test_a_returning_vorgang_links_its_first_call_before_its_latest(self) -> None:
+        part = block(self._part("wochenvergleich"), "Wieder auf der Tagesordnung")
+        row, = part.all("li", class_="vrow")
+        self.assertEqual(row.one("p", class_="note").text(), "Antrag · 1. Beratung in KW 21/2026 → Beratung in KW 24/2026")
+        self.assertEqual([link["href"] for link in row.one("p", class_="note").all("a")],
+                         ["protocols/plenarprotokoll-21-80.html#top-1", "protocols/plenarprotokoll-21-83.html#top-2"])
+
+    def test_equal_sitting_counts_compare_whole_weeks(self) -> None:
         entries = self._week()
         for datum, document in (("2026-05-20", "21/78"), ("2026-05-22", "21/81")):
             entries.append(self._entry(datum, document, [self._item(1, [("SPD", 100)] * 2)]))
-        band = self._section(self._render(entries), "week-compare")
-        self.assertNotIn("Werte je Sitzung", band)
-        metrics = re.search(r'<div class="week-metrics">(.*?)</div>\s*<div class="week-spark', band, re.S).group(1)
-        self.assertNotIn("n/a", metrics)
-        self.assertNotIn("je Sitzung</span>", metrics)
-        self.assertIn("Anteil an allen Reden der Woche, Ver&auml;nderung in Prozentpunkten gegen&uuml;ber KW 21/2026.", band)
-
-    # -- CSS contract -----------------------------------------------------
-
-    def test_content_hiding_rules_are_screen_scoped(self) -> None:
-        # Print must keep every block: display:none is only allowed inside a
-        # screen or max-width media block, or on pseudo-elements.
-        markup = self._render()
-        css = re.search(r"<style>(.*?)</style>", markup, re.S).group(1)
-        for query, body in re.findall(r"@media([^{]*)\{((?:[^{}]*\{[^{}]*\})*)\s*\}", css, re.S):
-            if "screen" in query or "max-width" in query:
-                continue
-            for selector, rules in re.findall(r"([^{}]+)\{([^{}]*)\}", body):
-                if "display:none" in rules.replace(" ", ""):
-                    self.assertTrue(
-                        "::before" in selector or "::after" in selector,
-                        msg=f"@media{query.strip()} hides {selector.strip()}",
-                    )
-        self.assertIn("@media print", css)
-        # New rules use tokens only, no hex literals.
-        for selector, rules in re.findall(r"([^{}@]+)\{([^{}]*)\}", css):
-            if ".radar" in selector or ".who-stack" in selector:
-                self.assertNotIn("#", rules, msg=selector.strip())
-        self.assertIn(".radar-row a { text-decoration-line:underline; text-decoration-color:transparent;", css)
-        self.assertIn(".radar-row a:visited { text-decoration-color:var(--muted); }", css)
-        for class_name in (".radar", ".radar-row", ".radar-title", ".radar-titles", ".radar-group-title", ".radar-share", ".who-stack", ".radar-legend", ".radar-trace", ".radar-summary", ".radar-also"):
-            self.assertRegex(css, rf"(^|[\s,]){re.escape(class_name)}[\s,][^{{]*{{", msg=class_name)
-        self.assertIn('<section class="radar" aria-labelledby="radar-h2">', markup)
-        self.assertIn('<section class="week-compare" id="wochenvergleich" aria-labelledby="wochenvergleich-h2">', markup)
-        self.assertIn('<div class="radar-bar" aria-hidden="true">', markup)
-        self.assertIn('<div aria-hidden="true"><div class="who-stack">', markup)
+        band = self._part("wochenvergleich", entries)
+        self.assertEqual(table_rows(block(band, "Wochenpuls"))[1], ["Reden", "29", "6", "+383,3%"])
+        self.assertEqual(block(band, "Wochenpuls").one("caption").text(), "Umfang beider Wochen")
+        self.assertIn("Anteil an allen Reden der Woche, Veränderung in Prozentpunkten gegenüber KW 21/2026.", band.text())
 
     def test_format_percent_strings(self) -> None:
         self.assertEqual(pulse_html.format_percent(4.64), "4,6%")
@@ -6021,37 +5839,37 @@ class PulsCoverageTests(unittest.TestCase):
             )
 
     @staticmethod
-    def _header(markup: str) -> str:
-        header = re.search(r'<header class="page-header">(.*?)</header>', markup, re.S).group(1)
-        return re.sub(r"</?time[^>]*>", "", header)
+    def _facts(markup: str) -> str:
+        """The facts under the week's Sitzungen."""
+        return parse_page(markup).one("section", id="sitzungen").text()
 
     @staticmethod
-    def _band(markup: str) -> str:
-        return re.search(r'<section class="week-compare".*?</section>', markup, re.S).group(0)
+    def _band(markup: str) -> Element:
+        return parse_page(markup).one("section", id="wochenvergleich")
 
     # Value: protects=the header names the week's missing Sitzungen; fails_when=the facts line prints the bare count on an incomplete build or a note on a complete one; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
     def test_header_counts_name_the_missing_sitzungen(self) -> None:
         gap = {"21/83": "2026-06-11"}
         for missing, sittings in ((gap, f"2 von 3 Sitzungen {self.ONLY}"), (None, f"2 Sitzungen {self.ONLY}"), ({}, "2 Sitzungen")):
             with self.subTest(sittings=sittings):
-                header = self._header(self._page(self.WEEK, missing))
+                header = self._facts(self._page(self.WEEK, missing))
                 self.assertIn(f"2 Reden in 2 Tagesordnungspunkten · {sittings}, letztes Protokoll 21/84", header)
 
     # Value: protects=a newer Sitzungswoche without any Dossier does not count into the shown week; fails_when=the newer week's gap reaches the header; why_new=the store of 2026-12-22 has this state; seam=none
     def test_a_newer_week_without_a_dossier_leaves_the_header_figures_alone(self) -> None:
-        header = self._header(self._page(self.WEEK, {"21/85": "2026-06-17"}, today=date(2026, 6, 23)))
+        header = self._facts(self._page(self.WEEK, {"21/85": "2026-06-17"}, today=date(2026, 6, 23)))
         self.assertIn(" · 2 Sitzungen, letztes Protokoll 21/84", header)
         self.assertNotIn(" von ", header)
 
     # Value: protects=a week chosen with --week is never called the last one while a newer one has a Dossier; fails_when=the heading of an older week reads "Letzte Sitzungswoche", or the newest week, chosen or not, loses it; why_new=`--week 2026-24 --today 2026-12-22` called KW 24 the last week; seam=none
     def test_an_older_chosen_week_is_not_called_the_last_one(self) -> None:
         dossiers = {**self.WEEK, "21/115": "2026-12-10"}  # KW 24 and KW 50
-        header = self._header(self._page(dossiers, {}, today=date(2026, 12, 22), week=(2026, 24)))
-        self.assertIn("<h1>Ausgewählte Sitzungswoche: KW 24/2026</h1>", header)
-        self.assertNotIn("Letzte Sitzungswoche", header)
+        markup = self._page(dossiers, {}, today=date(2026, 12, 22), week=(2026, 24))
+        self.assertIn("<h1>Ausgewählte Sitzungswoche: KW 24/2026</h1>", markup)
+        self.assertNotIn("Letzte Sitzungswoche", markup)
         for week in (None, (2026, 24)):
             with self.subTest(week=week):
-                self.assertIn("<h1>Letzte Sitzungswoche: KW 24/2026</h1>", self._header(self._page(self.WEEK, {}, week=week)))
+                self.assertIn("<h1>Letzte Sitzungswoche: KW 24/2026</h1>", self._page(self.WEEK, {}, week=week))
 
     # Value: protects=the line under the Wochenvergleich heading shows each side's own gap; fails_when=one side's gap is dropped or put on the other, or the note is missing with a gap or present without one; why_new=the two weeks can miss Sitzungen independently; seam=none
     def test_comparison_line_shows_each_sides_own_gap(self) -> None:
@@ -6066,45 +5884,39 @@ class PulsCoverageTests(unittest.TestCase):
         ):
             with self.subTest(name):
                 band = self._band(self._page(dossiers, missing))
-                self.assertEqual(re.search(r'<p class="week-sub">(.*?)</p>', band).group(1), expected)
-                # The heading's line names both weeks, so the sparkline has nothing to add.
-                self.assertNotIn("Nicht jede Sitzung hat ein Dossier", band)
+                self.assertEqual(band.all("p", class_="note")[0].text(), expected)
+                # The heading's line names both weeks, so "Reden je Woche" has nothing to add.
+                self.assertNotIn("Nicht jede Sitzung hat ein Dossier", band.text())
 
     def test_the_note_stands_before_the_weekday_sentence(self) -> None:
         dossiers = {"21/82": "2026-06-10", "21/83": "2026-06-11", "21/80": "2026-05-21"}
-        line = re.search(r'<p class="week-sub">(.*?)</p>', self._band(self._page(dossiers, {"21/81": "2026-05-22"}))).group(1)
+        line = self._band(self._page(dossiers, {"21/81": "2026-05-22"})).all("p", class_="note")[0].text()
         self.assertEqual(
             line,
             f"2 Sitzungen (21/82, 21/83) gegenüber 1 von 2 Sitzungen in KW 21/2026. {self.COUNTED} "
             "Für Wochenpuls und Redeanteil verglichen: Do beider Wochen.",
         )
 
-    def test_without_a_comparison_week_the_wochenpuls_carries_the_note(self) -> None:
-        start = "Diese Woche; ein Vergleichswert folgt mit der n&auml;chsten Woche mit Sitzung."
-        for missing, note in (
-            ({"21/83": "2026-06-11"}, f"{start} {self.COUNTED}"), (None, f"{start} {self.COUNTED}"), ({}, start),
-            ({"21/79": "2026-05-20"}, start),  # KW 21: a gap outside the shown week is not the card's
+    def test_without_a_comparison_week_the_section_carries_the_note(self) -> None:
+        for missing, noted in (
+            ({"21/83": "2026-06-11"}, 1), (None, 1), ({}, 0),
+            ({"21/79": "2026-05-20"}, 0),  # KW 21: a gap outside the shown week is not the section's
         ):
             with self.subTest(missing=missing):
-                band = self._band(self._page(self.WEEK, missing))
-                self.assertIn(f'<p class="week-note">{note}</p>', band)
-                self.assertEqual(band.count(self.COUNTED), note.count(self.COUNTED))
+                self.assertEqual(self._band(self._page(self.WEEK, missing)).text().count(self.COUNTED), noted)
 
-    # Value: protects=the Wochenvergleich says nothing of Sitzungen without a Dossier: no shared Sitzungstag "mit Dossier", and the sparkline's weeks are those mit Dossier in its note, its name and its table; fails_when=a sentence claims all Sitzungstage or calls the plotted weeks "mit Sitzung" while a Sitzung of the range has no Dossier; why_new=both were false in a week with a gap; seam=none
+    # Value: protects=the Wochenvergleich says nothing of Sitzungen without a Dossier: no shared Sitzungstag "mit Dossier", and the listed weeks are those mit Dossier; fails_when=a sentence claims all Sitzungstage or calls the listed weeks "mit Sitzung" while a Sitzung of the range has no Dossier; why_new=both were false in a week with a gap; seam=none
     def test_wochenvergleich_claims_only_sitzungen_mit_dossier(self) -> None:
         # KW 24 has Dossiers for Thursday and Friday, KW 21 for Wednesday only; the Friday of KW 21 has none.
         dossiers = {"21/83": "2026-06-11", "21/84": "2026-06-12", "21/79": "2026-05-20"}
-        band = self._band(self._page(dossiers, {"21/81": "2026-05-22"}))
-        self.assertIn(f"{self.COUNTED} Kein gemeinsamer Sitzungstag mit Dossier; kein Wochenpuls- oder Redeanteil-Vergleich.</p>", band)
-        self.assertIn("Anteil an allen Reden dieser Woche; kein gemeinsamer Sitzungstag mit Dossier f&uuml;r einen Vergleich.", band)
+        band = self._band(self._page(dossiers, {"21/81": "2026-05-22"})).text()
+        self.assertIn(f"{self.COUNTED} Kein gemeinsamer Sitzungstag mit Dossier; kein Wochenpuls- oder Redeanteil-Vergleich.", band)
+        self.assertIn("Anteil an allen Reden dieser Woche; kein gemeinsamer Sitzungstag mit Dossier für einen Vergleich.", band)
         self.assertIn("Reden je Woche, letzte 2 Wochen mit Dossier bis KW 24/2026.", band)
-        self.assertIn('aria-label="Reden je Woche mit Dossier als Säulen;', band)
-        self.assertIn("<summary>Verlauf als Tabelle (2 Wochen mit Dossier)</summary>", band)
-        self.assertIn('<table aria-label="Reden je Woche mit Dossier">', band)
         self.assertNotIn("Woche mit Sitzung", band)
 
-    # Value: protects=the chart names the plotted range's weeks with a missing Dossier, those it skips for having none included; fails_when=a week without any Dossier stays silent, a week before the first plotted one or after the shown one is named, or the compared weeks are named twice; why_new=the sparkline draws no bar for a week without a Dossier; seam=none
-    def test_sparkline_names_the_weeks_with_a_gap(self) -> None:
+    # Value: protects=„Reden je Woche“ names the listed range's weeks with a missing Dossier, those it skips for having none included; fails_when=a week without any Dossier stays silent, a week before the first listed one or after the shown one is named, or the compared weeks are named twice; why_new=the sparkline draws no bar for a week without a Dossier; seam=none
+    def test_the_weeks_lines_name_the_weeks_with_a_gap(self) -> None:
         dossiers = {**self.WEEK, **self.BEFORE, "21/70": "2026-05-06", "21/60": "2026-04-15"}
         missing = {
             "21/50": "2026-04-08",  # KW 15, before the first plotted week
@@ -6113,44 +5925,39 @@ class PulsCoverageTests(unittest.TestCase):
             "21/79": "2026-05-20",  # KW 21, the comparison week
             "21/85": "2026-06-17",  # KW 25, after the shown week
         }
-        band = self._band(self._page(dossiers, missing, today=date(2026, 6, 23)))
-        self.assertIn("letzte 4 Wochen mit Dossier bis KW 24/2026.</p>", band)
-        self.assertIn(
-            '<p class="week-note">Nicht jede Sitzung hat ein Dossier: '
-            "KW 20/2026: 0 von 1 Sitzung; KW 19/2026: 1 von 2 Sitzungen.</p>",
-            band,
-        )
+        notes = [note.text() for note in self._band(self._page(dossiers, missing, today=date(2026, 6, 23))).all("p", class_="note")]
+        self.assertIn("Reden je Woche, letzte 4 Wochen mit Dossier bis KW 24/2026.", notes)
+        self.assertIn("Nicht jede Sitzung hat ein Dossier: KW 20/2026: 0 von 1 Sitzung; KW 19/2026: 1 von 2 Sitzungen.", notes)
         for complete in ({}, None):
-            self.assertNotIn("Nicht jede Sitzung", self._band(self._page(dossiers, complete)))
+            self.assertNotIn("Nicht jede Sitzung", self._page(dossiers, complete))
 
-    def test_sparkline_names_five_weeks_and_counts_the_rest(self) -> None:
+    def test_the_weeks_lines_name_five_weeks_and_count_the_rest(self) -> None:
         dossiers = {**self.WEEK, **self.BEFORE, "21/10": "2026-03-04"}
         gaps = ["2026-03-11", "2026-03-18", "2026-03-25", "2026-04-15", "2026-04-22", "2026-04-29", "2026-05-06"]
-        for count, tail in ((5, "KW 13/2026: 0 von 1 Sitzung.</p>"), (6, " und 1 weitere.</p>"), (7, " und 2 weitere.</p>")):
+        for count, tail in ((5, "KW 13/2026: 0 von 1 Sitzung."), (6, " und 1 weitere."), (7, " und 2 weitere.")):
             with self.subTest(count):
                 missing = {f"21/{11 + i}": day for i, day in enumerate(gaps[7 - count:])}
-                note = re.search(r'<p class="week-note">Nicht jede Sitzung.*?</p>', self._band(self._page(dossiers, missing))).group(0)
+                note, = (p.text() for p in self._band(self._page(dossiers, missing)).all("p", class_="note") if "Nicht jede Sitzung" in p.text())
                 self.assertEqual(note.count("0 von 1 Sitzung"), 5)
                 self.assertTrue(note.endswith(tail), note)
 
 
-def write_week_comparison_browser_fixture(output: Path) -> None:
+def write_puls_browser_fixture(output: Path) -> None:
+    """puls.html in four states for tests/puls_browser_check.js: a full week, a week without one to compare with, a week of
+    cut files, and a store without a Sitzung."""
     output.mkdir(parents=True, exist_ok=True)
-    current = [SittingWeekComparisonTests._entry(
-        "2026-06-12", "21/84", [SittingWeekComparisonTests._item(1, [("SPD", 100), ("AfD", 100)])]
-    )]
-    comparison = current + [
-        SittingWeekComparisonTests._entry(
-            "2026-05-22", "21/81", [SittingWeekComparisonTests._item(1, [("SPD", 100), ("SPD", 100)])]
-        ),
-    ]
+    static.write(output)
+    week = WeekRadarPageTests("test_header_has_one_wording_for_every_build_date")
+    vote = {"vote": WeekRadarPageTests.VOTE, "href": "../protocols/plenarprotokoll-21-83.html#vote-7"}
+    calendar = {"version": 1, "years": {"2026": [["2026-06-08", "2026-06-12"], ["2026-06-22", "2026-06-26"]]}}
+    order = ("CDU/CSU", "AfD", "SPD", "BÜNDNIS 90/DIE GRÜNEN", "Die Linke")
     with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-        for name, entries in (("current-only", current), ("comparison", comparison)):
-            markup = puls_page.page(
-                entries, features=default_selection(), today=date(2026, 6, 16)  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
-            )
+        for name, entries in (("full", week._week()), ("current-only", week._week()[:3])):
+            markup = puls_page.page(entries, features=all_selection(), today=date(2026, 6, 15), newest_vote=vote, seat_order=order,
+                                    sitzungskalender_cache=calendar, coverage=complete_coverage(entries))
             (output / f"{name}.html").write_text(markup, encoding="utf-8")
-        # cut.html: the sparkline table at its widest realistic cells, one kind of cut per week (one cell per week):
+        (output / "empty.html").write_text(puls_page.page([], features=all_selection()), encoding="utf-8")
+        # cut.html: „Reden je Woche“ with its longest texts, one kind of cut per week (one line per week):
         # a plain cut (KW 43), a floor „mindestens 12“ (KW 44), „Anzahl offen“ (KW 45) and two cut sittings (KW 46).
         from test_cut_protocols import CUT, week_entry
         floor = {**CUT, "unplaced_reden": 2,
@@ -6170,6 +5977,6 @@ if __name__ == "__main__":
     if "--browser-fixture" in sys.argv:
         parser = argparse.ArgumentParser()
         parser.add_argument("--browser-fixture", type=Path, required=True)
-        write_week_comparison_browser_fixture(parser.parse_args().browser_fixture)
+        write_puls_browser_fixture(parser.parse_args().browser_fixture)
     else:
         unittest.main()

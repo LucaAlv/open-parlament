@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.82.0] - 2027-01-02
+
+Aktuell, the page on the last sitting week, has the new design. It now starts with the next planned sitting week and the newest roll-call vote, which the page did not show before. The topics with the most speeches follow, then the sittings, then the comparison with the sitting week before. The page is readable from 320px up, without tables that scroll sideways on a phone. No figure moves.
+
+### Added
+
+- **The newest roll-call vote stands near the top,** with its date, its result, its title and the votes cast, and a link to the sitting. If the week had no roll-call vote, the page says so and shows the last one with its older date. Where votes or sittings are still missing, it says that instead.
+- **A vote whose meaning is not known says so.** The page shows the votes cast and adds that it could not establish whether a Yes meant approval or rejection.
+- **Each sitting of the week shows its own figures,** and how many roll-call votes it had.
+
+### Changed
+
+- **The groups are named in words with their number of speeches,** in the order of their seats. Before, a bar told them apart by colour alone.
+- **"Reden je Woche" is a list with figures in words** instead of a chart with a table folded under it. A week whose protocol file breaks off says how many speeches are missing.
+- **The table "Umfang beider Wochen" names the weekdays it compares,** because it can hold fewer speeches than the list below it. For KW 48/2026 it counts 264 of 362.
+- **The filter by policy area is gone.** A week has at most 8 topics. Each topic still names its policy area.
+- **Topics no longer have room for an AI summary,** because the data holds none.
+
+### Fixed
+
+- **"Wieder auf der Tagesordnung" shows the five items called last,** as its text says. Before, it showed the first five by internal number.
+
 ## [0.50.71.0] - 2027-01-02
 
 The weekly page is now called "Aktuell" and has one wording on any day. Until now it described the week as seen on the day of the build: "vor 2 Wochen", "Woche läuft", "Nicht aktuell", "Auswertung vom". If an update came late, those words became false. Now the page is headed "Letzte Sitzungswoche: KW 51/2026" and says how long a sitting takes to appear. The start page heads the week the same way. No figure moves.

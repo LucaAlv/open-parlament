@@ -14,10 +14,14 @@ from features.votes import (
     CONTEXT_NOT_FETCHED,
     document_source_links,
     document_source_chambers,
+    newest_vote,
     render_document_links,
     render_result_badge,
     result_badge_label,
+    verdict,
+    verdict_notes,
 )
+from render import arrival
 
 
 def _vote(**overrides: object) -> dict[str, object]:
@@ -32,6 +36,63 @@ def _vote(**overrides: object) -> dict[str, object]:
     }
     vote.update(overrides)
     return vote
+
+
+class VerdictTests(unittest.TestCase):
+    """The outcome as words that stand alone, on Aktuell and the start page."""
+
+    # Value: protects=an outcome names what was accepted or rejected, and what the source does not say is said beside it; fails_when=an inverted vote reads "Angenommen", a computed result passes as an official one, or a recommendation of unknown direction goes without its note; why_new=these words lead two entry pages; seam=none
+    def test_the_outcome_names_its_subject_and_its_limits(self) -> None:
+        recommendation = {"title": "Beschlussempfehlung des Ausschusses"}
+        computed = "Aus den Stimmenzahlen berechnet (Ja gegen Nein), kein amtliches Ergebnis eindeutig zugeordnet."
+        unknown = "Ob sie die Annahme oder die Ablehnung empfahl, konnten wir nicht eindeutig zuordnen."
+        for fields, words, notes in (
+            ({"application_result": "accepted", "result_source": "official", "inverted": None}, "Angenommen", []),
+            ({"application_result": "rejected", "result_source": "dip", "inverted": True}, "Antrag abgelehnt", []),
+            ({"application_result": "rejected", "result_source": "derived", "inverted": None}, "Abgelehnt", [computed]),
+            ({"application_result": "accepted", "result_source": "official", "inverted": None, **recommendation}, "Beschlussempfehlung angenommen", [unknown]),
+            ({"application_result": None, "inverted": None}, None, ["Kein Ergebnis verfügbar."]),
+            ({"application_result": None, "inverted": None, "procedure_type": "constitutional_amendment"}, None,
+             ["Zweidrittelmehrheit der Mitglieder erforderlich (Art. 79 Abs. 2 GG); kein amtliches Ergebnis gefunden."]),
+            # A recommendation to reject that failed: the result is known, only the Antrag is left undecided.
+            ({"application_result": None, "result_raw": "rejected", "result_source": "official", "inverted": True, **recommendation},
+             "Empfehlung abgelehnt", ["Über den Antrag ist damit nicht entschieden."]),
+            ({"application_result": None, "result_raw": "rejected", "result_source": "derived", "inverted": True, **recommendation},
+             "Empfehlung abgelehnt", ["Über den Antrag ist damit nicht entschieden.", computed]),
+        ):
+            with self.subTest(fields=fields):
+                self.assertEqual(verdict(_vote(**fields)), words)
+                self.assertEqual(verdict_notes(_vote(**fields)), notes)
+
+    def test_the_newest_vote_is_the_first_on_the_list_of_the_latest_day(self) -> None:
+        def row(number: str, date: str | None, rank: int) -> dict[str, object]:
+            return {"vote": _vote(id=number, date=date, rank=rank)}
+
+        rows = [row("9", "2026-12-17", 1), row("8", "2026-12-18", 2), row("7", "2026-12-18", 1), row("10", "2026-12-18", 1), row("1", None, 1)]
+        self.assertEqual(newest_vote(rows)["vote"]["id"], "10")
+        self.assertEqual(newest_vote(reversed(rows))["vote"]["id"], "10")
+        self.assertIsNone(newest_vote([row("1", None, 1)]))
+
+    # Value: protects=a date the source misprints costs its own vote the lead, not the whole build; fails_when=an unreadable date sorts last and becomes the
+    #   newest, or a date with a time reaches the page as it is; why_new=Greptile on PR 453, the archive copes with both; seam=newest_vote and newest_vote_lead
+    def test_an_odd_date_neither_leads_nor_stops_the_build(self) -> None:
+        def row(number: str, date: str, rank: int = 1) -> dict[str, object]:
+            return {"vote": _vote(id=number, date=date, rank=rank, application_result="accepted", result_source="official")}
+
+        timed = row("2", "2026-06-10T00:00:00")
+        rows = [row("1", "2026-06-09"), timed, row("3", "2026-06-10", rank=2), row("4", "2026-13-45")]
+        self.assertIs(newest_vote(rows), timed)
+        self.assertIn('datetime="2026-06-10"', str(arrival.newest_vote_lead(timed, anchor="abstimmungen")))
+
+    # Value: protects=the vote called the last one is not the 2. Lesung of a law whose 3. Lesung was voted on the same day; fails_when=the lead follows the list alone, which puts vote 1049 (2. Lesung) before 1050 (3. Lesung) on 2026-12-09; why_new=the list mostly runs newest first, not always; seam=none
+    def test_the_third_reading_of_a_day_is_newer_than_the_second(self) -> None:
+        def row(number: str, rank: int, title: str) -> dict[str, object]:
+            return {"vote": _vote(id=number, date="2026-12-09", rank=rank, title=title)}
+
+        second, third = row("1049", 1, "Organspende (2. Lesung)"), row("1050", 2, "Organspende (3. Lesung)")
+        self.assertEqual(newest_vote([second, third])["vote"]["id"], "1050")
+        self.assertEqual(newest_vote([row("1051", 1, "Haushalt"), row("1049", 2, "Organspende (2. Lesung)"), row("1050", 3, "Organspende (3. Lesung)")])["vote"]["id"], "1051")
+        self.assertEqual(newest_vote([second, row("1052", 2, "Anderes Gesetz (3. Lesung)")])["vote"]["id"], "1049")
 
 
 class ResultBadgeLabelTests(unittest.TestCase):

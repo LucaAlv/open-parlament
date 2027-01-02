@@ -41,7 +41,8 @@ def data_table(caption: str, columns: Sequence[Column], rows: Iterable[Sequence[
     the page scrolls. A ``wide`` one scrolls sideways in a region of its own
     instead, where the header cannot stick to the page.
 
-    Put an absent value into words; None is refused."""
+    A figure that moves under the row's name on a phone takes its column's label
+    with it. Put an absent value into words; None is refused."""
 
     def state(column: Column) -> dict[str, object]:
         classes = [name for name, wanted in (("num", column.numeric), ("spare", column.spare)) if wanted]
@@ -58,7 +59,7 @@ def data_table(caption: str, columns: Sequence[Column], rows: Iterable[Sequence[
         body.append(_ROW.render(
             state=attrs(data),
             head=cell(row[0]),
-            spare=join(_SPARE.render(value=cell(value)) for column, value in zip(columns, row) if column.spare),
+            spare=join(_SPARE.render(value=join((f"{column.label}: ", cell(value))) if column.numeric else cell(value)) for column, value in zip(columns, row) if column.spare),
             cells=join(_CELL.render(state=attrs(state(column)), value=cell(value)) for column, value in zip(columns[1:], row[1:], strict=True)),
         ))
     table = _TABLE.render(

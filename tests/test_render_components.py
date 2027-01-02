@@ -15,6 +15,7 @@ from render import common
 from render.components import controls, lists, provenance, tables, votes
 from render.components.provenance import Part, Reference
 from render.components.votes import Counts, Group, Member, UnsettledVoteState
+from render.components.vote_lead import vote_lead
 from render.markup import Html, href
 
 RENDER = _support.SCRIPTS / "render"
@@ -337,6 +338,10 @@ class ListTests(unittest.TestCase):
             with self.subTest(value=value, of=of), self.assertRaises(ValueError):
                 lists.share_line("x", value, of, "x")
 
+    def test_who_spoke_names_each_fraktion_with_its_count(self) -> None:
+        line = parse(lists.fraktion_counts([("CDU/CSU", 4), ("Bundesrat", 1)])).one(data_component="fraktion-counts")
+        self.assertEqual(line.text(hidden=False), "CDU/CSU 4 Bundesrat 1")
+
     def test_small_parts(self) -> None:
         self.assertEqual(parse(lists.period_heading("November 2026")).one("h2").text(), "November 2026")
         self.assertEqual(parse(lists.tag_list("Politikfelder", ["Verkehr", "Umwelt"])).text(), "Politikfelder: Verkehr, Umwelt")
@@ -367,6 +372,25 @@ class ListTests(unittest.TestCase):
             root = parse(lists.result_count(count, "Abstimmung", "Abstimmungen"))
             self.assertEqual(root.text(), text)
             self.assertEqual(root.one(data_component="result-count")["aria-live"], "polite")
+
+
+class VoteLeadTests(unittest.TestCase):
+    def lead(self, **fields: object) -> Element:
+        given = {"date": "2026-12-18", "verdict": "Antrag abgelehnt", "title": "Beispielantrag", "target": href("#vote-1"), "counts": Counts(402, 180, 12, 36), "inverted": True}
+        return parse(vote_lead(**{**given, **fields})).one(data_component="vote-lead")
+
+    # Value: protects=the date stands before the outcome, and an inverted vote keeps the line that says what Ja meant; fails_when=the order changes or the strip is drawn plain; why_new=the newest vote can be months older than the week beside it; seam=none
+    def test_date_then_outcome_then_title_then_counts(self) -> None:
+        text = self.lead().text(hidden=False)
+        order = ["Letzte namentliche Abstimmung: 18.12.2026", "Antrag abgelehnt", "Beispielantrag", "402 Ja", "Ja heißt hier: gegen den Antrag."]
+        self.assertEqual(sorted(order, key=text.index), order)
+        self.assertEqual(self.lead().one("a")["href"], "#vote-1")
+        self.assertNotIn("gegen den Antrag", self.lead(inverted=False).text())
+
+    def test_missing_parts_are_said_and_not_drawn(self) -> None:
+        bare = self.lead(verdict=None, target=None, counts=Counts(402, None, 12, 36), notes=["Kein Ergebnis verfügbar."], level=3, anchor="x")
+        self.assertEqual(bare.text(), "Letzte namentliche Abstimmung: 18.12.2026 Beispielantrag Die Stimmenzahlen sind nicht vollständig überliefert. Kein Ergebnis verfügbar.")
+        self.assertEqual((bare["id"], len(bare.all("h3")), bare.all("a"), bare.all(data_component="strip")), ("x", 1, [], []))
 
 
 class TextPageTests(unittest.TestCase):
@@ -432,6 +456,9 @@ class TableTests(unittest.TestCase):
         self.assertIn("spare", table.all("th", scope="col")[1].classes)
         self.assertEqual([cell.text() for cell in table.all("td", class_="spare")], ["SPD"])
         self.assertEqual([part.text() for part in table.one("th", scope="row").all(class_="spare-line")], ["SPD"])
+        # A figure says nothing without its column's label.
+        counted = parse(tables.data_table("Umfang", [tables.Column("Gezählt"), tables.Column("KW 21", numeric=True, spare=True)], [("Reden", 1243)]))
+        self.assertEqual(counted.one(class_="spare-line").text(), "KW 21: 1.243")
         self.assertEqual(table.one("tr", data_party="SPD").one("th").text(), "Ada SPD")
 
     def test_a_wide_table_scrolls_in_a_named_focusable_region(self) -> None:

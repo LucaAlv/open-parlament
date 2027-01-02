@@ -38,6 +38,34 @@
     time.append(days === 1 ? " (vor 1 Tag)" : ` (vor ${days.toLocaleString("de-DE")} Tagen)`);
   });
 
+  /* The next planned Sitzungswoche, for the reader's date in Berlin. The page's own text is the one for
+     the build date (sitzungskalender.next_sitting_state, same rules); on any error it stays. */
+  document.querySelectorAll("p[data-sitzungswochen]").forEach((line) => {
+    try {
+      const weeks = JSON.parse(line.dataset.sitzungswochen);
+      const { shownWeek, shownEnd, shownKw } = line.dataset;
+      const berlin = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date());
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(berlin)) return;
+      const next = weeks.find((week) => week.fri >= berlin && !(week.mon <= shownEnd && week.fri >= shownWeek));
+      if (!next) { line.hidden = true; return; }
+      const slot = (name) => line.querySelector(`[data-next-sitting-${name}]`);
+      const time = (iso, text) => {
+        const element = document.createElement("time");
+        element.setAttribute("datetime", iso);
+        element.textContent = text;
+        return element;
+      };
+      const open = weeks.filter((week) => week.mon > shownEnd && week.fri < berlin && !week.held).length;
+      slot("lead").textContent = next.mon <= berlin ? "Geplante Sitzungswoche:" : "Nächste geplante Sitzungswoche:";
+      slot("range").replaceChildren(...(next.start ? [time(next.mon, next.start)] : []), next.sep, time(next.fri, next.end));
+      slot("kw").textContent = `(${next.kw})`;
+      slot("gap").textContent = open === 0 ? "" : open === 1
+        ? `. Seit ${shownKw} ist 1 geplante Sitzungswoche vergangen, die hier noch nicht ausgewertet ist.`
+        : `. Seit ${shownKw} sind ${open} geplante Sitzungswochen vergangen, die hier noch nicht ausgewertet sind.`;
+      line.hidden = false;
+    } catch (_) { /* the line of the build stays */ }
+  });
+
   /* A link to a group opens it, or the reader lands on a closed line. Closing one
      whose line stuck to the top puts that line back in view: its rows are gone,
      and the page would stand somewhere in the next group. */

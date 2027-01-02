@@ -46,6 +46,14 @@ def _badge_subject(vote: Mapping[str, Any]) -> str | None:
     return "Antrag" if vote.get("result_scope") == "application" else "Beschlussempfehlung"
 
 
+def _no_result_reason(vote: Mapping[str, Any]) -> str:
+    if vote.get("procedure_type") == "constitutional_amendment":
+        return "Zweidrittelmehrheit der Mitglieder erforderlich (Art. 79 Abs. 2 GG); kein amtliches Ergebnis gefunden"
+    if vote.get("procedure_type"):
+        return "Mehrheit der Mitglieder erforderlich; kein amtliches Ergebnis gefunden"
+    return "Kein Ergebnis verfügbar"
+
+
 def render_result_badge(vote: dict[str, Any]) -> str:
     """The Angenommen/Abgelehnt pill for the dossier panel and the votes
     archive, from the persisted ``application_result``; a vote with no recorded
@@ -54,11 +62,7 @@ def render_result_badge(vote: dict[str, Any]) -> str:
     result_source = vote.get("result_source")
     label = result_badge_label(result_raw)
     if not label:
-        reason = ("Zweidrittelmehrheit der Mitglieder erforderlich (Art. 79 Abs. 2 GG); kein amtliches Ergebnis gefunden"
-                  if vote.get("procedure_type") == "constitutional_amendment"
-                  else "Mehrheit der Mitglieder erforderlich; kein amtliches Ergebnis gefunden"
-                  if vote.get("procedure_type") else "Kein Ergebnis verfügbar")
-        return f'<span class="vote-no-result">{html.esc(reason)}</span>'
+        return f'<span class="vote-no-result">{html.esc(_no_result_reason(vote))}</span>'
     subject = _badge_subject(vote)
     if subject:
         label = f"{subject}: {label}"
@@ -71,6 +75,59 @@ def render_result_badge(vote: dict[str, Any]) -> str:
         f'<span class="vote-result vote-result-{html.esc(result_raw)} vote-result-derived"'
         f' title="{html.esc(RESULT_SOURCE_NOTES["derived"])}">{html.esc(label)}'
         ' <span class="vote-result-note">(berechnet)</span></span>'
+    )
+
+
+def _recommendation_failed(vote: Mapping[str, Any]) -> bool:
+    """Whether a recommendation to reject found no majority: a result, which leaves the Antrag undecided
+    (``derive.vote_outcome``)."""
+    return vote["application_result"] is None and vote.get("inverted") is True and vote.get("result_raw") == "rejected"
+
+
+def verdict(vote: Mapping[str, Any]) -> str | None:
+    """The badge's outcome as words that stand alone: "Antrag abgelehnt", or "Angenommen" for a vote on
+    the Vorlage itself. None without a recorded result."""
+    if _recommendation_failed(vote):
+        return "Empfehlung abgelehnt"
+    label = result_badge_label(vote["application_result"])
+    subject = _badge_subject(vote)
+    return f"{subject} {label.lower()}" if label and subject else label
+
+
+def verdict_notes(vote: Mapping[str, Any]) -> list[str]:
+    """What a reader has to know beside ``verdict``: why there is none, that it is worked out here, and
+    that the direction of a recommendation is not established."""
+    notes = ["Über den Antrag ist damit nicht entschieden."] if _recommendation_failed(vote) else []
+    if verdict(vote) is None:
+        notes.append(f"{_no_result_reason(vote)}.")
+    elif vote.get("result_source") not in RESULT_SOURCE_LEADS:
+        notes.append(f"{RESULT_SOURCE_NOTES['derived']}.")
+    if vote.get("inverted") is None and derive.abstimmungsgegenstand(vote) == "beschlussempfehlung":
+        notes.append("Ob sie die Annahme oder die Ablehnung empfahl, konnten wir nicht eindeutig zuordnen.")
+    return notes
+
+
+def vote_day(vote: Mapping[str, Any]) -> str | None:
+    """The day of a vote, None for a date nobody can read, as in the archive."""
+    return vote["date"][:10] if html.format_date(vote.get("date")) else None
+
+
+def newest_vote(rows: Iterable[Mapping[str, Any]]) -> Mapping[str, Any] | None:
+    """The newest of the archive's rows. Among votes of one day it is the first on the Bundestag's list
+    (``votes.rank``), which mostly runs newest first. A 2. Lesung gives way to the 3. Lesung of the same
+    law, which the list can put below it (votes 1049 and 1050)."""
+    days = [(day, row) for row in rows if (day := vote_day(row["vote"]))]
+    newest = max((day for day, _ in days), default=None)
+    day = [row for day, row in days if day == newest]
+    titles = {row["vote"].get("title") or "" for row in day}
+
+    def overtaken(title: str) -> bool:
+        return "2. Lesung" in title and title.replace("2. Lesung", "3. Lesung") in titles
+
+    return min(
+        (row for row in day if not overtaken(row["vote"].get("title") or "")),
+        key=lambda row: (row["vote"]["rank"], str(row["vote"]["id"])),
+        default=None,
     )
 
 
@@ -787,6 +844,7 @@ def _vote_dicts(conn: Any) -> dict[str, dict[str, Any]]:
             "document_numbers": [number for _, number in numbers.get(row["id"], ())],
             "fractions": [{"name": name, "counts": {"yes": yes, "no": no, "abstain": abstain, "absent": absent}, "total": total}
                           for _, name, yes, no, abstain, absent, total in fractions.get(row["id"], ())],
+            "rank": row["rank"],
             "members": [{"name": name, "faction": faction, "listed_faction": listed, "vote": choice, "profile_url": url}
                         for _, name, faction, listed, choice, url in members.get(row["id"], ())],
         }
