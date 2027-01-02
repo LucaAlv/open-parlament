@@ -114,18 +114,13 @@ WITHHELD_BELOW_FLOOR = "below_floor"
 # rule for a Tagesordnungspunkt's Thema"), so the two can name different Themen. Shared
 # verbatim by the two metrics that name a topic; each metric's ``sql`` stays a
 # complete, runnable statement because it is what the week page shows.
-# An item that debates the agenda (derive.is_agenda_debate) is on no Vorgang its positions name.
-_NOT_ON_THE_AGENDA = (
-    "link.agenda_item_id NOT IN (SELECT id FROM agenda_items WHERE TRIM(COALESCE(heading, '')) = '' AND top_id IN ("
-    + ", ".join(f"'{label}'" for label in derive.AGENDA_DEBATES) + "))"
-)
 _RANKED_POSITIONS_CTE = (
     "ranked_positions AS (\n"
     "  SELECT link.agenda_item_id AS agenda_item_id, pp.title AS title,\n"
     "         (CASE WHEN pp.proceeding_type = 'Gesetzgebung' THEN 0 ELSE 1 END) * 100000000000\n"
     "           + CAST(pp.id AS INTEGER) AS ord\n"
     "  FROM agenda_item_positions link JOIN proceeding_positions pp ON pp.id = link.proceeding_position_id\n"
-    f"  WHERE TRIM(COALESCE(pp.title, '')) <> '' AND {_NOT_ON_THE_AGENDA}\n"
+    f"  WHERE TRIM(COALESCE(pp.title, '')) <> '' AND {derive.NOT_ON_THE_AGENDA_SQL}\n"
     ")"
 )
 LEAD_POSITION_CTE = (
@@ -165,7 +160,7 @@ SINGLE_VORGANG_CTE = (
     "         pp.title AS title, pp.proceeding_type AS proceeding_type\n"
     "  FROM agenda_item_positions link JOIN proceeding_positions pp ON pp.id = link.proceeding_position_id\n"
     "       JOIN item_parts ip ON ip.part_id = link.agenda_item_id\n"
-    f"  WHERE pp.proceeding_id IS NOT NULL AND {_NOT_ON_THE_AGENDA}\n"
+    f"  WHERE pp.proceeding_id IS NOT NULL AND {derive.NOT_ON_THE_AGENDA_SQL}\n"
     "  UNION\n"
     "  SELECT ip.item_id, CAST(json_extract(twin.value, '$.id') AS TEXT),\n"
     "         json_extract(twin.value, '$.titel'), json_extract(twin.value, '$.vorgangstyp')\n"
@@ -173,7 +168,7 @@ SINGLE_VORGANG_CTE = (
     "       JOIN item_parts ip ON ip.part_id = link.agenda_item_id,\n"
     "       json_each(pp.mitberaten_json) twin\n"
     "  WHERE TRIM(COALESCE(CAST(json_extract(twin.value, '$.id') AS TEXT), '')) <> ''\n"
-    f"    AND (NOT ({_PROCEDURAL_MOTION_SQL}) OR pp.position_type GLOB '{derive.JOINT_DEBATE}*') AND {_NOT_ON_THE_AGENDA}\n"
+    f"    AND (NOT ({_PROCEDURAL_MOTION_SQL}) OR pp.position_type GLOB '{derive.JOINT_DEBATE}*') AND {derive.NOT_ON_THE_AGENDA_SQL}\n"
     "),\n"
     "item_counts AS (\n"
     "  SELECT item_id,\n"

@@ -178,6 +178,17 @@ class AgendaDebateTests(unittest.TestCase):
         listed = [{"aktivitaetsart": "Zur Geschäftsordnung BT", "titel": "Britta Haßelmann, MdB", "seite": "3927C"}]
         self.assertEqual(matched(self.debate(), [self.motion(aktivitaet_anzeige=listed)], []), ["1"])
 
+    def test_a_position_that_lists_its_speakers_counts_wherever_dip_puts_it(self):
+        """18/6: Die Linke wanted the election on page 311 off the agenda, and DIP lists the four speakers of pages 279 to 281 there."""
+        listed = [{"aktivitaetsart": "Zur Geschäftsordnung BT", "titel": "Britta Haßelmann, MdB", "seite": "3927C"}]
+        election = reading("election", "Wahl", 3961, 3961, "C", "D", aktivitaet_anzeige=listed)
+        self.assertEqual(matched(self.debate(), [election], [activity("Britta Haßelmann", "3927C", ("298723", "Wahl"), kind="Zur Geschäftsordnung BT")]), ["election"])
+
+    def test_the_debate_before_it_on_the_same_page_is_not_its_motion(self):
+        """21/109: the second reading ends on the page where the debate on the agenda begins, and goes on after it with the same step."""
+        before = self.motion("before", 3913, 3927, "A", "B")
+        self.assertEqual(matched(self.debate(), [before, self.motion(first_quadrant="C")], [self.go()]), ["1"])
+
     def test_a_step_of_the_same_vorgang_elsewhere_in_the_sitting_is_not_its_motion(self):
         records = [self.motion("later", 3931, 3940, "B", "C"), self.motion("next debate", 3930, 3931, "B", "A"), self.motion()]
         self.assertEqual(matched(self.debate(), records, [self.go()]), ["1"])

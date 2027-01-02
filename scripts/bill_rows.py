@@ -199,18 +199,20 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                 if not its_items:
                     unassigned.append((step, kind, details))
                     continue
-                printed_steps.append((step["vorgangsposition"] or "", _page_span(step)))
+                debated = [item_id for item_id in its_items if not derive.is_agenda_debate(items[item_id])]
+                if debated:
+                    printed_steps.append((step["vorgangsposition"] or "", _page_span(step)))
                 # The step's own document is the Protokoll it is printed in.
                 printed_in = step["document_kind"] or "Plenarprotokoll"
                 bill["documents"].append({"dokumentnummer": step["document_number"], "drucksachetyp": printed_in, "datum": protocol["date"],
                                           "url": step["pdf_url"], "urheber": []})
                 add_event("document", date=protocol["date"], kind=printed_in, title="", source=_document_citation(bill["documents"][-1]), url=step["pdf_url"])
-                for item_id in its_items:
-                    item, first = items[item_id], items[first_part[item_id]]
+                for item_id in debated or its_items:
+                    first = items[first_part[item_id]]
                     href = f"{page}#top-{first['item_index']}"
                     add_event("position", date=protocol["date"], kind=kind, title=step["titel"] or "",
                               source=f"{citation} · {' '.join(str(first['top_id']).split())}", url=href, details=details)
-                    if derive.is_agenda_debate(item):
+                    if not debated:
                         continue  # its Reden are on the agenda, not on the Gesetz
                     if first["id"] not in debates:
                         debates[first["id"]] = {

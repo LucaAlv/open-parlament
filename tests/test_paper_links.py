@@ -60,6 +60,12 @@ class PlaceTests(unittest.TestCase):
         self.assertEqual(placed(entry, {"v1": {"20/1"}, "v2": {"20/2"}, "v9": {"20/9"}}), {1: ["p1"], 2: ["p2"]})
         self.assertTrue(entry["agenda_items"][0]["api"]["positions"][0]["by_paper"])
 
+    def test_a_debate_on_the_agenda_does_not_take_a_reading_from_the_item_that_prints_its_paper(self) -> None:
+        """21/109: DIP names the second part of the second reading, with its votes, for the speakers on the agenda."""
+        reading = position("1", step="2. Beratung")
+        agenda = {**item(2, held=(reading,), pages=(111, 112)), "top_id": "Zur Geschäftsordnung", "heading": ""}
+        self.assertEqual(placed(report([item(1, "20/1"), agenda], reading), {"v1": {"20/1"}}), {1: ["p1"], 2: ["p1"]})
+
     # Value: protects=no Rede is counted for a Vorgang it was not about; fails_when=a reading far from the item's Reden, one before them, or one whose paper two items print is placed; why_new=in 19/236 one item with one Rede prints 265 papers; seam=none
     def test_a_reading_away_from_the_reden_or_with_two_items_stays_out(self) -> None:
         entry = report([item(1, "20/1", "20/2", "20/3", "20/4"), item(2, "20/4", reden=0)],
