@@ -70,8 +70,8 @@ class SittingCoverage:
 
     dossiers: tuple[Sitting, ...] = ()
     missing: tuple[Sitting, ...] | None = None
-    #: The day the catalogue was fetched, as shown ("17.12.2026"); "" if not known.
-    catalog_day: str = ""
+    #: The day the catalogue was fetched, in Berlin; None if not known.
+    catalog_date: date | None = None
 
     @classmethod
     def build(
@@ -80,7 +80,7 @@ class SittingCoverage:
         listed: Iterable[tuple[str, int | None, date | None]] | None,
         today: date,
         *,
-        catalog_day: str = "",
+        catalog_date: date | None = None,
     ) -> SittingCoverage:
         """``listed`` is the DIP catalogue, None without one. DIP lists Sitzungen
         days ahead, so only one dated before ``today`` can be missing. Rows
@@ -97,7 +97,7 @@ class SittingCoverage:
             and sitting.day is not None
             and sitting.day < today
         )
-        return cls(have, missing, catalog_day)
+        return cls(have, missing, catalog_date)
 
     def _share(self, belongs: Callable[[Sitting], bool]) -> Share:
         dossiers = sum(map(belongs, self.dossiers))

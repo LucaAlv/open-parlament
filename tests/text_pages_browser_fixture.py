@@ -43,7 +43,7 @@ MANIFEST = {
     },
 }
 DOSSIERS = [("18/19", 18, date(2014, 3, 12)), ("21/116", 21, date(2026, 12, 11))]
-COVERAGE = SittingCoverage.build(DOSSIERS, [*DOSSIERS, ("18/20", 18, date(2014, 3, 13))], date(2026, 12, 22), catalog_day="17.12.2026")
+COVERAGE = SittingCoverage.build(DOSSIERS, [*DOSSIERS, ("18/20", 18, date(2014, 3, 13))], date(2026, 12, 22), catalog_date=date(2026, 12, 17))
 
 
 def main(directory: Path) -> None:

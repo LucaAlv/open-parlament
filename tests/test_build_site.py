@@ -5975,7 +5975,7 @@ class MethodikCoverageTests(unittest.TestCase):
         gap = ("18/20", 18, date(2014, 3, 13))
         today = date(2026, 12, 22)
         for name, kwargs, tail in (
-            ("gap", {"coverage": SittingCoverage.build(dossiers, [*dossiers, gap], today, catalog_day="17.12.2026")},
+            ("gap", {"coverage": SittingCoverage.build(dossiers, [*dossiers, gap], today, catalog_date=date(2026, 12, 17))},
              "Laut DIP-Katalog vom 17.12.2026 gibt es ein Dossier für: 18. Wahlperiode 1 von 2 Sitzungen, 21. Wahlperiode 1 von 1 Sitzung."),
             ("complete", {"coverage": SittingCoverage.build(dossiers, dossiers, today)},
              "Laut DIP-Katalog gibt es ein Dossier für: 18. Wahlperiode 1 von 1 Sitzung, 21. Wahlperiode 1 von 1 Sitzung."),

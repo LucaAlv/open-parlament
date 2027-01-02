@@ -5123,10 +5123,10 @@ def build_sitting_coverage(
         wahlperiode = facts.wahlperiode(number)
         if wahlperiode >= V1_FIRST_WAHLPERIODE:
             listed.append((number, wahlperiode, pulse_html._parse_datum(sitting["date"])))
-    # fetched_at is UTC; the day shown is the one in Berlin.
+    # fetched_at is UTC; the day kept is the one in Berlin.
     _display, fetched = data_manifest.format_datenstand_timestamp(str(catalog.fetched_at or ""))
     return sitting_coverage.SittingCoverage.build(
-        dossiers, listed, today, catalog_day=pulse_html.format_date(fetched)
+        dossiers, listed, today, catalog_date=pulse_html._parse_datum(fetched)
     )
 
 

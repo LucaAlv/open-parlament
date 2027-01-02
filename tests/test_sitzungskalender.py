@@ -232,7 +232,7 @@ class RefreshIfDueTests(unittest.TestCase):
                     refresh(out, FakeSource())
                 late = datetime(2026, 12, 1, tzinfo=timezone.utc)
                 calls = []
-                for hours in (0, 1, 23, 25):
+                for hours in (0, 1, 19, 23):
                     source = FakeSource(fail=down)
                     refresh(out, source, now=late + timedelta(hours=hours))
                     calls.append(len(source.calls))
@@ -243,14 +243,30 @@ class RefreshIfDueTests(unittest.TestCase):
         for stamp in ("2027-06-01T00:00:00+00:00", "gestern", None):
             self.assertTrue(cal._is_due({"version": 1, "years": {}, "failed_at": stamp}, NOW))
 
-    # Value: protects=a slow bundestag.de costs a build minutes and not a quarter of an hour; fails_when=another .ics is requested after the budget is used up, or the files read by then are thrown away; why_new=TODOS "Puls outward" item 2; seam=refresh_if_due; no_claim=the length of one request, which validate_dip_protocol limits
-    def test_no_further_file_is_requested_once_the_budget_is_used_up(self) -> None:
-        source, seconds = FakeSource(), iter((0.0, 1.0, cal.BUDGET_SECONDS + 1))
+    # Value: protects=a slow bundestag.de costs a build minutes and not a quarter of an hour, still gives the first calendar file, and a file left out is asked for the next day; fails_when=a second .ics is requested after the budget is used up, the budget is used up by the calendar page alone and no .ics is read, or a partial refresh counts as a full one for a week; why_new=TODOS "Puls outward" item 2; seam=refresh_if_due; no_claim=the length of one request, which validate_dip_protocol limits
+    def test_a_slow_calendar_page_still_gives_the_first_file_and_the_rest_a_day_later(self) -> None:
+        source, seconds = FakeSource(), iter((0.0, 124.0))
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
             cal.refresh_if_due(self.out, now=NOW, fetch_html=source.fetch, fetch_text=source.fetch, clock=lambda: next(seconds))
         self.assertEqual(source.calls, [cal.INDEX_URL, ICS_2026_URL])
         self.assertIn(ICS_2027_URL, stderr.getvalue())
         self.assertEqual(list(json.loads(self.cache_file.read_text(encoding="utf-8"))["years"]), ["2026"])
+        early, later = FakeSource(), FakeSource()
+        refresh(self.out, early, now=NOW + timedelta(hours=1))
+        self.assertEqual(early.calls, [])
+        refresh(self.out, later, now=NOW + timedelta(hours=24))
+        self.assertIn(ICS_2027_URL, later.calls)
+        cache = json.loads(self.cache_file.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(cache["years"]), ["2026", "2027"])
+        self.assertNotIn("failed_at", cache)
+
+    # Value: protects=a calendar file that cannot be read now stays for the operator; fails_when=a failed refresh writes an empty calendar over it; why_new=judge review of the failure stamp; seam=refresh_if_due
+    def test_a_failed_refresh_leaves_an_unreadable_file_alone(self) -> None:
+        refresh(self.out, FakeSource())
+        damaged = self.cache_file.read_bytes()[:-3]
+        self.cache_file.write_bytes(damaged)
+        refresh(self.out, FakeSource(fail=dip.DipError("HTTP 503")))
+        self.assertEqual(self.cache_file.read_bytes(), damaged)
 
     # Value: protects=a partial or shrunken parse never replaces a good year; fails_when=a 3-week parse of a cached 22-week year wins, or a week spilling into the next year is accepted; why_new=a half-served .ics would delete most of a year from the page; seam=refresh_if_due; no_claim=none
     def test_a_short_parse_keeps_the_cached_year_with_a_warning(self) -> None:

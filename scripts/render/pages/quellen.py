@@ -252,7 +252,7 @@ def coverage_method_text(coverage: sitting_coverage.SittingCoverage) -> str:
     periods = coverage.per_wahlperiode(V1_FIRST_WAHLPERIODE)
     if not periods or any(share.total is None for _number, share in periods):
         return f"{rule} Wie viele Sitzungen fehlen, ist für diesen Build nicht bekannt."
-    dated = f" vom {coverage.catalog_day}" if coverage.catalog_day else ""
+    dated = f" vom {coverage.catalog_date:%d.%m.%Y}" if coverage.catalog_date else ""
     figures = ", ".join(f"{number}. Wahlperiode {share.ratio()}" for number, share in periods)
     return f"{rule} Laut DIP-Katalog{dated} gibt es ein Dossier für: {figures}."
 

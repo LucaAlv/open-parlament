@@ -142,7 +142,8 @@ def _all_sittings_in(
 ) -> bool:
     """Whether the week is over and no Sitzung of it can still come. The catalogue alone does not say so,
     because it can be older than the week's last Sitzung. So the ``newest`` stored one must reach the
-    planned end, or a later Sitzung must be known: then a planned day without one stayed without one."""
+    planned end, or a later Sitzung must be known: then a planned day without one stayed without one.
+    A week the calendar does not plan (a Sondersitzung) needs a catalogue from after it."""
     sunday = date.fromisocalendar(week[0], week[1], 7)
     if today <= sunday or not coverage.week(week).complete:
         return False
@@ -151,7 +152,10 @@ def _all_sittings_in(
     planned = sitzungskalender.planned_end(calendar, week)
     if planned is not None:
         return newest >= planned
-    return sitzungskalender.lists_year(calendar, newest.year)
+    return (
+        sitzungskalender.lists_year(calendar, newest.year)
+        and coverage.catalog_date is not None and coverage.catalog_date > sunday
+    )
 
 
 def _week_payload(

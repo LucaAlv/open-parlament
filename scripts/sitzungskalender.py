@@ -41,9 +41,11 @@ MAX_ICS_FILES = 4
 #: A calendar year is only replaced by a parse with at least this many weeks.
 MIN_WEEKS_PER_YEAR = 10
 MAX_AGE_DAYS = 7
-#: After a failed refresh the next build waits this long before it asks bundestag.de again.
-RETRY_AFTER = timedelta(days=1)
-#: No further .ics file is requested this long after the refresh began.
+#: After a failed refresh the builds of this long do not ask bundestag.de again. Under a day, so
+#: that a daily build that starts a little earlier than yesterday's still asks.
+RETRY_AFTER = timedelta(hours=20)
+#: No second or later .ics file is requested this long after the refresh began. The first always
+#: is: a calendar page that answers only on its last try has used this up alone.
 BUDGET_SECONDS = 120.0
 
 MONTHS = (
@@ -284,8 +286,9 @@ def refresh_if_due(
     whether a fetch happens. A year is replaced only by a parse with at least
     MIN_WEEKS_PER_YEAR weeks, all inside that year; the added and removed weeks
     go to stderr so a moved week shows in the log. A failure is stamped into the
-    file as ``failed_at``, so the builds of the next day do not wait for the
-    same timeouts; the weeks in the file stay as they are.
+    file as ``failed_at``, so the next builds do not wait for the same timeouts
+    before RETRY_AFTER; the weeks in the file stay as they are, and a file that
+    cannot be read is left alone. A refresh that missed a file is stamped too.
     """
     now = now or datetime.now(timezone.utc)
     cache = load_cache(output_dir)
@@ -294,7 +297,9 @@ def refresh_if_due(
     try:
         _refresh(output_dir, cache, now, fetch_html, fetch_text, clock)
     except (dip.DipError, CalendarParseError, OSError, ValueError) as exc:
-        _warn(f"calendar not refreshed ({exc}); keeping the cached calendar, next try in a day")
+        _warn(f"calendar not refreshed ({exc}); keeping the cached calendar")
+        if cache is None and cache_path(output_dir).exists():
+            return
         try:
             _write(output_dir, {**(cache or {"version": CACHE_VERSION, "years": {}}), "failed_at": _stamp(now)})
         except OSError as error:
@@ -326,14 +331,17 @@ def _refresh(
         raise CalendarParseError("no .ics links on the calendar page (layout changed?)")
     years: dict[str, list[list[str]]] = {y: [list(p) for p in pairs] for y, pairs in ((cache or {}).get("years") or {}).items()}
     accepted = 0
-    for url in urls:
-        if clock() - started > BUDGET_SECONDS:
+    missed = False
+    for position, url in enumerate(urls):
+        if position and clock() - started > BUDGET_SECONDS:
             _warn(f"{url}: not requested, the refresh has taken over {BUDGET_SECONDS:g} s")
+            missed = True
             continue
         try:
             parsed = parse_ics(fetch_text(url))
         except (dip.DipError, CalendarParseError) as exc:
             _warn(f"{url}: {exc}")
+            missed = True
             continue
         by_year: dict[int, list[tuple[date, date]]] = {}
         for start, last in merge_iso_weeks(parsed):
@@ -354,9 +362,13 @@ def _refresh(
     before = {w for pairs in ((cache or {}).get("years") or {}).values() for w in map(tuple, pairs)}
     after = {w for pairs in years.values() for w in map(tuple, pairs)}
     added, removed = sorted(after - before), sorted(before - after)
+    # Only a refresh that read every file counts for MAX_AGE_DAYS; after any other one RETRY_AFTER does.
+    stamps = {"fetched_at": _stamp(now)}
+    if missed:
+        stamps = {"fetched_at": (cache or {}).get("fetched_at"), "failed_at": _stamp(now)}
     payload = {
         "version": CACHE_VERSION,
-        "fetched_at": _stamp(now),
+        **stamps,
         "source": INDEX_URL,
         "ics_urls": urls,
         "years": {year: years[year] for year in sorted(years)},
