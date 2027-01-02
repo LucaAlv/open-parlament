@@ -67,7 +67,12 @@ checks, in order:
    cleaned ``rede_id``), both ways, and every sitting with stored withheld
    units has a cached report. The replay wrote that report, so this proves
    the store holds what the replay read, not that the parse is right.
-11. What the receipt names is what was checked. Every replay loads the code from
+11. The printed results: where bundestag.de prints a vote's result and DIP records a
+   decision on the same ballot, the two agree (``official_results_against_dip``).
+   The site shows bundestag.de's, so a person settles a difference. A page's word
+   counts as the replay reads it: where the chair or DIP proves that it was said of
+   the ballot and not of the Antrag (vote 990, E6), that is settled and not named.
+12. What the receipt names is what was checked. Every replay loads the code from
    the disk at its own start, so no file under ``scripts/`` may change during the
    run, even if it is back as it was at the end (``code_unchanged_during_run``;
    ``code_files_changed`` names them). The store at the end is the file the last
@@ -758,6 +763,27 @@ def end_time_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
     return {"entries": len(entries), "applied": sorted(listed & set(stored)), "problems": problems}
 
 
+def official_result_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
+    """Check 11: no result bundestag.de prints for a vote contradicts the decision DIP records on the same ballot, read
+    from the replayed reports of the stored sittings. The site shows bundestag.de's, so one of the two being wrong is
+    for a person to settle. ``compared`` says how many votes have both."""
+    conn = open_readonly(database_path)
+    try:
+        numbers = {row[0] for row in conn.execute("SELECT document_number FROM protocols")}
+        printed = conn.execute("SELECT COUNT(*) FROM votes WHERE result_source = 'official'").fetchone()[0]
+    finally:
+        conn.close()
+    problems: list[str] = []
+    compared = 0
+    for number, report in _stored_sitting_reports(output_dir, numbers, problems):
+        both, differing = validate_dip_protocol.official_results_against_dip(report)
+        compared += both
+        problems += [f"{number}: {line}" for line in differing]
+    if printed and not compared:
+        problems.append(f"{printed} votes have a printed result and none was compared with DIP: check 11 judged nothing")
+    return {"compared": compared, "printed": printed, "problems": problems}
+
+
 def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
     """Check 10: every stored ``withheld_units.would_be`` is the one in its
     replayed report's ``xml_withheld`` record, per (sitting, cleaned
@@ -1182,6 +1208,8 @@ def run_gate(output_dir: Path, scratch: Path, today: str) -> dict[str, Any]:
         checks["corrected_end_times_hold"] = not receipt["end_times"]["problems"]
         receipt["withheld_would_be"] = withheld_would_be_check(output_dir, database_path)
         checks["withheld_would_be_matches_reports"] = not receipt["withheld_would_be"]["problems"]
+        receipt["official_results"] = official_result_check(output_dir, database_path)
+        checks["official_results_agree_with_dip"] = not receipt["official_results"]["problems"]
         receipt["counts"] = store_counts(database_path)
         receipt["counts_vs_2026_10_05"] = {
             key: {"old": old, "new": receipt["counts"][key], "delta": receipt["counts"][key] - old}

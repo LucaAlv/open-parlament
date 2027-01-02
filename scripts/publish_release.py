@@ -439,6 +439,7 @@ GATE_CHECKS = (
     "cut_protocols_hold",
     "corrected_end_times_hold",
     "withheld_would_be_matches_reports",
+    "official_results_agree_with_dip",
     "replay_keeps_input_grouping_and_pages",
     "half_then_full_groups_like_fresh",
     "fresh_build_lists_the_input_roster",

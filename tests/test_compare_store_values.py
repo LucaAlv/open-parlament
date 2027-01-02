@@ -1329,6 +1329,43 @@ class CompareStoreValuesTests(unittest.TestCase):
                          ["vote 1004: Stimme and Zusammenschluss of each member"])
         self.assertEqual(self.moves(old, self.edited(old, "title", "UPDATE mps SET display_name = 'Prof. ' || display_name")), [])
 
+    # Value: protects=a vote whose direction, what its result is said of, Vorgang or Politikfelder move is named, and the report
+    #   lists old and new direction; fails_when=only totals and the outcome are compared, so a sitting read again changes what a
+    #   Ja meant or which law the vote stands on in silence; why_new=TODOS "Vote direction", items 4 and 5; seam=shared_moves
+    def test_shared_moves_name_a_changed_direction_vorgang_or_politikfeld(self) -> None:
+        base = make_output(self.tmp / "base", protocols={"21/1": [("R1", "SPD", 100, None)]},
+                           votes=[("v1", "2026-03-04", "21/1", "yes", "SPD")], sprechrolle=True)
+        stamp = f"'{NOW}', '{NOW}'"
+        old = self.edited(
+            base, "old", "UPDATE votes SET inverted = 1, inversion_source = 'bundestag-protocol', result_raw = 'accepted', result_source = 'official', result_scope = 'proposition'",
+            f"INSERT INTO proceedings(id, created_at, updated_at) VALUES ('100', {stamp}), ('200', {stamp})",
+            "INSERT INTO vote_proceedings(vote_id, proceeding_id, rank, fetched) VALUES ('v1', '100', 1, 1)",
+            "INSERT INTO vote_politikfelder(vote_id, politikfeld, rank, source) SELECT 'v1', 'Migration', 1, 'sachgebiet'")
+        for name, change, expected in (
+            ("direction", "UPDATE votes SET inverted = NULL", "direction"),
+            ("accept", "UPDATE votes SET inverted = 0", "direction"),
+            ("scope", "UPDATE votes SET result_scope = 'application'", "result as the ballot's or the Antrag's"),
+            ("vorgang", "UPDATE vote_proceedings SET proceeding_id = '200'", "Vorgang"),
+            ("tag", "UPDATE vote_politikfelder SET politikfeld = 'Gesundheit'", "Politikfeld"),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.moves(old, self.edited(old, name, change)), [f"vote v1: {expected}"])
+        # Two Vorgänge that change places: the page names the first one.
+        both = self.edited(old, "both", "INSERT INTO vote_proceedings(vote_id, proceeding_id, rank, fetched) VALUES ('v1', '200', 2, 1)")
+        swapped = self.edited(both, "swapped", "UPDATE vote_proceedings SET rank = 3 - rank")
+        self.assertEqual(self.moves(both, swapped), ["vote v1: Vorgang"])
+        # The chair's sentence where DIP's note stood: the same direction, no move.
+        self.assertEqual(self.moves(old, self.edited(old, "source", "UPDATE votes SET inversion_source = 'bundestag-dip-beschlussfassung'")), [])
+        _, out, _ = run(old, self.edited(old, "report", "UPDATE votes SET inverted = 0"))
+        self.assertIn("v1: inverted 1 -> 0", out)
+        self.assertIn("1 votes in both stores changed their direction", out)
+        # Each changed direction is a statement to read again, so the list has no cap.
+        many = [(f"v{n}", "2026-03-04", "21/1", "yes", "SPD") for n in range(compare.LIST_LIMIT + 5)]
+        full = make_output(self.tmp / "many", protocols={"21/1": [("R1", "SPD", 100, None)]}, votes=many, sprechrolle=True)
+        _, out, _ = run(full, self.edited(full, "turned", "UPDATE votes SET inverted = 1"))
+        for vote in many:
+            self.assertIn(f"{vote[0]}: inverted NULL -> 1", out)
+
     # Value: protects=two records of one MdB joined into one person move nothing, also without a Redner-ID; fails_when=a Stimme, Rede or Beitrag is compared by the person its record belongs to, so each vote with an Abweichung holds the update; why_new=35 votes read as moved between two real stores in which no Abweichung differs (2026-12-18); seam=shared_moves on a store and an edited copy; no_claim=which records the registry joins
     def test_shared_moves_ignore_two_person_records_joined_into_one(self) -> None:
         base = make_output(self.tmp / "base", protocols={"21/1": [("R1", "SPD", 100, None), ("R2", "SPD", 100, None)]},

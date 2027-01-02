@@ -1174,6 +1174,32 @@ class OrderIndependenceTest(unittest.TestCase):
 
 
 class GateVerdictTest(unittest.TestCase):
+    # Value: protects=the gate reads every stored sitting's report for a printed result DIP contradicts, and never passes for having
+    #   compared nothing; fails_when=the check reads no report, or a store whose printed results all lack a decision passes in
+    #   silence; why_new=check 11 (TODOS "Vote direction", item 7); seam=gate; no_claim=how the two results are compared (test_vote_interpretation)
+    def test_a_printed_vote_result_dip_contradicts_fails_the_check(self) -> None:
+        def check(tenor: str | None) -> dict:
+            with tempfile.TemporaryDirectory() as tmp:
+                data = Path(tmp) / "data"
+                data.mkdir()
+                decisions = [{"abstimmungsart": "Namentliche Abstimmung", "beschlusstenor": tenor, "abstimm_ergebnis_bemerkung": "300:200:10",
+                              "dokumentnummer": "20/10"}] if tenor else []
+                vote = {"id": "1", "description": "Gesetzentwurf der Bundesregierung", "document_numbers": ["20/10"], "total": {"yes": 300, "no": 200, "abstain": 10},
+                        "result_raw": "accepted", "result_source": "official", "result_scope": "proposition"}
+                (data / "plenarprotokoll-20-1.json").write_text(json.dumps({"protocol": {"dokumentnummer": "20/1"}, "agenda_items": [
+                    {"votes": [vote], "api": {"raw": {"positions": [{"id": "1", "beschlussfassung": decisions}]}}}]}), encoding="utf-8")
+                conn = sqlite3.connect(data / "open-parlament.sqlite")
+                conn.executescript("CREATE TABLE protocols (document_number TEXT); INSERT INTO protocols VALUES ('20/1');"
+                                   "CREATE TABLE votes (result_source TEXT); INSERT INTO votes VALUES ('official');")
+                conn.close()
+                return gate.official_result_check(Path(tmp), data / "open-parlament.sqlite")
+
+        self.assertEqual(check("Annahme der Vorlage"), {"compared": 1, "printed": 1, "problems": []})
+        (problem,) = check("Ablehnung der Vorlage")["problems"]
+        self.assertIn("20/1: vote 1: bundestag.de prints accepted, DIP records rejected", problem)
+        (problem,) = check(None)["problems"]
+        self.assertIn("check 11 judged nothing", problem)
+
     # Value: protects=the gate exits 1 and writes its receipt, all_passed false, when the replay fails, even if the order-independence check says equal; fails_when=a failed replay or a missing check leaves the exit code 0 or the receipt unwritten; why_new=only the usage errors of main() are tested; seam=none; no_claim=the passing run, which needs a real store and takes about 20 minutes
     def test_a_failed_replay_fails_the_gate_and_the_receipt_says_so(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

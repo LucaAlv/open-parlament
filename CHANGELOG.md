@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.79.0] - 2027-01-02
+
+The daily update now notices when the meaning of a vote changes. In some votes a Ja rejects an Antrag, because the ballot is on a committee's recommendation to reject it. The update compared the numbers of every vote before and after, but not this direction. It now also names a vote whose direction, result, Vorgang or Politikfeld differs from the day before, and waits until a person has looked at it. No figure moves. Votes 774 and 777 now cite the words of the chair as the evidence for their direction. Before, they cited a note in DIP, the database of the Bundestag.
+
+### Added
+
+- **The site's check of the whole database compares two sources for a vote's result.** If the result printed on bundestag.de contradicts the decision in DIP, the check fails, and with it the daily update and a data release. Today 278 of the 284 printed results have such a decision, and none differs.
+- **The comparison of two databases lists every vote whose direction changed,** with the old and the new value.
+
+### Changed
+
+- **The chair's words settle the direction of a vote in two more cases:** when the recommendation is about an Entschließungsantrag, and when the chair gives the number of the Antrag one sentence earlier. The program takes that number only if it is clear which Antrag is meant.
+- **A newly fetched vote page keeps what its result was said of,** the Antrag or the recommendation. A later correction by the program no longer overwrites this.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.
