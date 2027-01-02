@@ -843,7 +843,7 @@ main pre { max-width: 100%; padding: var(--s3); overflow: auto; border: 1px soli
   .fold > summary { position: static; }
   .to-ranking { display: none; }
   /* Nobody taps paper: a Sitzung with five votes prints over 3,000 names. */
-  .member-group :is(li, a), .departed a, .papers a, .speaker { min-height: 0; }
+  .member-group :is(li, a), .departed a, .papers a { min-height: 0; }
   .member-group > ul { columns: 3 12rem; column-gap: var(--s5); }
   .member-group .cast { white-space: nowrap; }
   .item > h2 + .note, .item > h2 ~ .alone { break-after: avoid; }
