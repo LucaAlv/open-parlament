@@ -376,6 +376,12 @@ def _inputs_hash(
     return hashlib.sha256(data_manifest.canonical_json(payload).encode("utf-8")).hexdigest()
 
 
+def authored_inputs() -> dict[str, Any]:
+    """What this tree adds to the store in an export, under the manifest's own keys."""
+    return {"export_format": data_manifest.EXPORT_FORMAT, "recipes_hash": _recipes_hash(data_recipes.RECIPES),
+            "codebook_inputs": _read_codebook_inputs().sha256}
+
+
 # Rehash the build store only when its (mtime, size) changed since the last
 # export (E4.1) - a 291 MB store would otherwise cost a multi-second hash on
 # every offline UI rebuild, defeating the whole point of the skip rule.

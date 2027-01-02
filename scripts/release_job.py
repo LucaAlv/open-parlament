@@ -7,7 +7,8 @@
     python3 scripts/release_job.py unschedule
 
 ``run`` does nothing while the week of the store's newest sitting is not over or
-lacks a sitting, or the store holds nothing the newest release does not.
+lacks a sitting, or the store and what the export adds to it (word lists, recipes,
+format) hold nothing the newest release does not.
 Otherwise it clones the store, runs the store gate (or takes the receipt of the
 update that made this store at this commit), exports the clone, compares the
 export with the published one, drafts the changes file and makes the dry run of
@@ -52,6 +53,7 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 import compare_store_values
+import data_export
 import export_moves
 import person_registry
 import publish_release
@@ -67,6 +69,8 @@ WHEN = {"Weekday": 1, "Hour": 7, "Minute": 0}
 REFUSAL = "--publish would refuse"
 DOWNLOAD_TIMEOUT = 1800
 SHOWN_MOVES = 40
+#: The lists the export adds rows from. A reworded codebook, guide or licence waits for the next release.
+EXPORTED_LISTS = ("scripts/reviewed_vote_links.json", "scripts/term_lists.json")
 #: How long a run waits for an update that is at work on the store: both start together when the Mac wakes late.
 WAIT_SECONDS, WAITS = 60, 360
 
@@ -157,10 +161,12 @@ class Comparison:
     changes: export_moves.Changes
     #: The sittings only the new export holds.
     sittings: list[str]
+    #: What else the two were made from differently, in German (``changed_inputs``).
+    inputs: list[str]
 
     @property
     def nothing_new(self) -> bool:
-        return not (self.figures or self.sittings or self.changes.moved or self.changes.continued or self.changes.added)
+        return not (self.figures or self.sittings or self.inputs or self.changes.moved or self.changes.continued or self.changes.added)
 
     def unnamed(self, authored: dict[str, Any] | None) -> tuple[list[compare_store_values.Move], list[export_moves.Move]]:
         """What a person has to put into words, less what their changes file names: a value by its correction entry, a
@@ -174,6 +180,17 @@ class Comparison:
                           *(entry["reason"] for entry in authored["corrections"])])
         return ([figure for figure in self.figures if not re.search(rf"(?<![\w/]){re.escape(in_german(figure))}(?![\w/])", text)],
                 [move for move in self.changes.moved if not any(map(move.named_by, entries.get((move.table, move.key), ())))])
+
+
+def changed_inputs(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    """What an export adds to its store and two manifests tell apart (``data_export.authored_inputs``)."""
+    was, now = before["codebook_inputs"], after["codebook_inputs"]
+    changed = [f"`{name}`" for name in EXPORTED_LISTS if was.get(name) != now.get(name)]
+    if before["export_format"] != after["export_format"]:
+        changed.append(f"das Exportformat ({before['export_format']} → {after['export_format']})")
+    if before["recipes_hash"] != after["recipes_hash"]:
+        changed.append("die Auswertungen")
+    return changed
 
 
 def in_german(figure: compare_store_values.Move) -> str:
@@ -285,7 +302,7 @@ class Release:
                 raise UpdateError(f"the SQLite of release {newest} is not the one its manifest names; see {partial}")
             partial.rename(published)
         previous = json.loads((published / "datenstand.json").read_text(encoding="utf-8"))
-        if previous["source_sha256"] == key["store"]:
+        if previous["source_sha256"] == key["store"] and not changed_inputs(previous, data_export.authored_inputs()):
             print(f"[release-job] the store holds nothing new since release {newest}")
             return 0
         for attempt in self.releases.glob("*"):  # a published one stays until it is reviewed (docs/release-policy.md)
@@ -307,7 +324,8 @@ class Release:
         self.require("export", "build_site.py", "--offline", "--output-dir", str(candidate), "--data-tag", version, "--today", gated_on)
         exports = candidate / "data/exports"
         manifest = json.loads((exports / "datenstand.json").read_text(encoding="utf-8"))
-        found = self.compared(published / sqlite_entry(previous)["name"], exports / manifest["generation"] / sqlite_entry(manifest)["name"])
+        found = self.compared(published / sqlite_entry(previous)["name"], exports / manifest["generation"] / sqlite_entry(manifest)["name"],
+                              changed_inputs(previous, manifest))
         if changes is None and found.nothing_new:  # the gate may have rewritten the store the release was made from
             self.save_state(key, "nothing new")
             print(f"[release-job] the store holds nothing new since release {key['previous']}")
@@ -369,13 +387,13 @@ class Release:
             shutil.rmtree(scratch, ignore_errors=True)
         return receipt
 
-    def compared(self, published: Path, exported: Path) -> Comparison:
+    def compared(self, published: Path, exported: Path, inputs: list[str]) -> Comparison:
         work = self.root / "compare"
         shutil.rmtree(work, ignore_errors=True)
         try:
             old, new = unpack(published, work / "old"), unpack(exported, work / "new")
             return Comparison(compare_store_values.shared_moves(old, new), export_moves.compare(update_store.store_path(old), update_store.store_path(new)),
-                              in_order(update_store.sittings(new) - update_store.sittings(old)))
+                              in_order(update_store.sittings(new) - update_store.sittings(old)), inputs)
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
@@ -398,6 +416,8 @@ def drafted_changes(found: Comparison) -> dict[str, Any]:
     notes = [f"{said}: {rows(tables)}." for said, tables in (
         ("Fortgeschrieben, weil diese Angaben den Stand der Veröffentlichung zeigen", found.changes.continued),
         ("Zu bereits veröffentlichten Sitzungen, Abstimmungen und Vorgängen ergänzt", found.changes.added)) if tables]
+    if found.inputs:
+        notes.append(f"Geändert ist, woraus der Export entsteht: {', '.join(found.inputs)}.")
     return {**draft, "notes": notes} if notes else draft
 
 

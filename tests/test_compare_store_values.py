@@ -1340,6 +1340,19 @@ class CompareStoreValuesTests(unittest.TestCase):
             "UPDATE mps SET person_id = 'person of ' || id, xml_redner_id = NULL")
         self.assertEqual(self.moves(old, self.edited(old, "joined", "UPDATE mps SET person_id = 'one person'")), [])
 
+    # Value: protects=a vote called at two Tagesordnungspunkte of one sitting is one vote, and its items have a line of their own; fails_when=the sitting is named once per item, so a second item reads as another voting figure and holds the release; why_new=vote 495 stands at two items of 19/5 since v0.50.43.0; seam=shared_moves and the report, on a store and an edited copy
+    def test_a_vote_that_gains_an_item_moves_no_figure(self) -> None:
+        old = make_output(self.tmp / "old", protocols={"21/1": [("R1", "SPD", 100, None)]},
+                          votes=[("v1", "2026-03-04", "21/1", "yes", "SPD"), ("v2", "2026-03-04", "21/1", "no", "SPD")], sprechrolle=True)
+        new = self.edited(
+            old, "new", "CREATE TEMP TABLE item AS SELECT * FROM agenda_items LIMIT 1", "UPDATE item SET id = 'second', item_index = 7",
+            "INSERT INTO agenda_items SELECT * FROM item", "INSERT INTO agenda_item_votes(agenda_item_id, vote_id, basis) VALUES ('second', 'v1', 'drucksache_xml')")
+        self.assertEqual(self.moves(old, new), [])
+        _code, out, _ = run(old, new)
+        self.assertEqual(line_of(out, "yes", "vote_fractions.leading_vote"), "yes 1 -> 1 =")
+        self.assertEqual(line_of(out, "votes at another", "votes [shared]"), "votes at another Tagesordnungspunkt or at one more or fewer: 1")
+        self.assertEqual(line_of(out, "v1:", "votes [shared]"), "v1: 1 added, 0 gone")
+
     # Value: protects=a vote that reaches an old sitting late is told apart from a changed figure; fails_when=a lost or changed value reads as an addition; why_new=a sitting fetched again because its vote list lagged is meant to gain votes; seam=shared_moves
     def test_shared_moves_tell_an_addition_from_a_change(self) -> None:
         before = {"21/1": [("R1", "SPD", 100, None)]}

@@ -9,6 +9,7 @@ import io
 import json
 import plistlib
 import shutil
+import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -16,6 +17,8 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401
+import data_export
+import export_moves
 import persist_store
 import person_registry
 import release_job
@@ -107,7 +110,7 @@ def write_export(directory: Path, store: Path, version: str) -> None:
     name = f"open-parlament-{version}.sqlite.gz"
     (generation / name).write_bytes(gzip.compress(store.read_bytes()))
     (directory / "datenstand.json").write_text(json.dumps(
-        {"tag": version, "generation": "g-1", "source_sha256": digest(store),
+        {"tag": version, "generation": "g-1", "source_sha256": digest(store), **data_export.authored_inputs(),
          "protocols": {"count": count(store, "protocols")}, "votes": {"count": 0, "members": 0}, "total_rows": count(store, "speeches"),
          "files": [{"name": name, "kind": "sqlite", "sha256": digest(generation / name)}]}), encoding="utf-8")
 
@@ -133,6 +136,14 @@ class ReleaseJobTests(unittest.TestCase):
             path.rename(published / path.name)  # GitHub serves the files side by side
         (published / "g-1").rmdir()
         self.tools = FakeTools(published)
+
+    def published_from_this_store(self, **other_inputs: str) -> None:
+        """Say so in the published manifest; ``other_inputs`` were otherwise then."""
+        path = self.tools.published / "datenstand.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["source_sha256"] = digest(update_store.store_path(self.site))
+        manifest["codebook_inputs"] = {**manifest["codebook_inputs"], **other_inputs}
+        path.write_text(json.dumps(manifest), encoding="utf-8")
 
     def main(self, *args, now=MONDAY):
         out = io.StringIO()
@@ -272,6 +283,33 @@ class ReleaseJobTests(unittest.TestCase):
             self.assertEqual(self.main("run", "--publish")[0], 0)
             self.assertEqual(self.tools.steps(), ["gate", "export"])
 
+    # Value: protects=a word added to our term lists reaches the readers without a new sitting, and CHANGES.md names the list;
+    #   fails_when=the store's hash alone decides whether there is something to release; why_new=Codex on the pull requests
+    #   of 2027-01-01; seam=as above, the published manifest naming another hash of the list, the export one more word
+    def test_a_changed_term_list_is_released_without_a_new_sitting(self) -> None:
+        self.publish_a_release(GROWN)
+        self.published_from_this_store(**{"scripts/term_lists.json": "0" * 64})
+        code, output = self.main("run")
+        self.assertEqual((code, self.tools.steps()), (0, ["gate", "export", "release"]), output)
+        drafted = json.loads(Path(self.tools.option("release", "--changes")).read_text(encoding="utf-8"))
+        self.assertEqual(drafted["notes"], ["Geändert ist, woraus der Export entsteht: `scripts/term_lists.json`."])
+
+    # Value: protects=what the export adds to a published Rede is counted in CHANGES.md; fails_when=a table that hangs on a
+    #   Rede, such as `term_mentions`, is no addition to what was published; why_new=as above; seam=export_moves.compare
+    def test_rows_added_to_a_published_rede_count_as_added(self) -> None:
+        sides = []
+        for name, words in (("old", ["Pflege"]), ("new", ["Pflege", "Pflegegrad"])):
+            path = self.work / f"{name}.sqlite"
+            with contextlib.closing(sqlite3.connect(path)) as conn, conn:
+                conn.execute("CREATE TABLE speeches (id TEXT PRIMARY KEY)")
+                conn.execute("CREATE TABLE term_mentions (speech_id TEXT, word TEXT, hits INTEGER, PRIMARY KEY (speech_id, word))")
+                conn.executemany("INSERT INTO speeches VALUES (?)", [("s1",), *([("s2",)] if name == "new" else [])])
+                conn.executemany("INSERT INTO term_mentions VALUES ('s1', ?, 1)", [(word,) for word in words])
+                if name == "new":
+                    conn.execute("INSERT INTO term_mentions VALUES ('s2', 'Pflege', 1)")
+            sides.append(path)
+        self.assertEqual(export_moves.compare(*sides), export_moves.Changes([], {}, {"term_mentions": 1}))
+
     # Value: protects=one release for each completed Sitzungswoche; fails_when=a sitting of that week has no XML yet and the
     #   release goes out without it; why_new=docs/release-policy.md; seam=as above, the store's calendar naming the sitting
     def test_a_week_with_a_sitting_the_store_lacks_is_not_over(self) -> None:
@@ -399,8 +437,7 @@ class ReleaseJobTests(unittest.TestCase):
     def test_a_release_that_is_not_due_runs_nothing(self) -> None:
         def unchanged():
             self.publish_a_release(GROWN)
-            manifest = self.tools.published / "datenstand.json"
-            manifest.write_text(json.dumps({**json.loads(manifest.read_text(encoding="utf-8")), "source_sha256": digest(update_store.store_path(self.site))}), encoding="utf-8")
+            self.published_from_this_store()
 
         for label, prepare, said in (("no release yet", lambda: self.tools.versions.clear(), "the first release is made by hand"),
                                      ("the store is the published one", unchanged, "holds nothing new")):
