@@ -25,6 +25,12 @@ class SpeakerNameTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(line(f"{name} (CDU/CSU):", first=first, last=last, particle=particle)["display_name"], name)
 
+    # Value: protects=the field alone is enough, whatever the label says; fails_when=the parser skips <namenszusatz> and finds the words in the label only; why_new=the test above passes without the field, because its label holds the same words; seam=none
+    def test_the_namenszusatz_field_is_read_without_the_help_of_the_label(self):
+        for label in ("", "Frau Bundesministerin:"):
+            with self.subTest(label):
+                self.assertEqual(line(label, first="Ursula", last="Leyen", particle="von der")["display_name"], "Ursula von der Leyen")
+
     def test_a_namenszusatz_the_first_name_already_ends_with_is_said_once(self):
         for first, particle, last, name in (("Alexander Graf", "Graf", "Lambsdorff", "Alexander Graf Lambsdorff"),
                                             ("Christian Freiherr von", "Freiherr", "Stetten", "Christian Freiherr von Stetten")):
@@ -45,6 +51,9 @@ class SpeakerNameTests(unittest.TestCase):
                 ("Präsident Dr. Wolfgang Schäuble:", "Dr.", "Wolfgang", "Schäuble", "Dr. Wolfgang Schäuble"),
                 ("Dr. h. c. Hans Michelbach (CDU/CSU):", "Dr. h. c. (Univ Kyiv)", "Hans", "Michelbach", "Dr. h. c. (Univ Kyiv) Hans Michelbach"),
                 ("Hans Peter Muster (SPD):", "", "Hans", "Muster", "Hans Muster"),
+                ("Kees Vries (CDU/CSU): Kees de Vries", "", "Kees", "Vries", "Kees Vries"),
+                ("Jan van Aken-Muster (DIE LINKE):", "", "Jan", "Aken", "Jan Aken"),
+                ("Karl-Jan van Aken (DIE LINKE):", "", "Jan", "Aken", "Jan Aken"),
                 ("", "", "Kees", "Vries", "Kees Vries")):
             with self.subTest(label):
                 self.assertEqual(line(label, title=title, first=first, last=last)["display_name"], name)

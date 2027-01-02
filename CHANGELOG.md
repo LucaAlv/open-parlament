@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [0.50.68.0] - 2027-01-02
 
-Nine people appear under their full name wherever their name was cut. The Bundestag's files of 2013 to 2019 sometimes give a speaker's "von", "de" or "Graf" in a field of its own, and the program left it out: "Ursula Leyen", "Thomas Maizière", "Jan Aken". 150 of the 62,072 speeches and 174 of the 47,001 contributions now carry the full name; two more speakers are corrected in 2 speeches and 2 contributions. Nobody is split into two people or merged with another. The store holds 6,434 people before and after, and no speech, vote or fact moves.
+Nine people appear under their full name wherever their name was cut. The Bundestag's files of 2013 to 2019 sometimes give a speaker's "von", "de" or "Graf" in a field of its own, or only in the line printed before the speech. The program read neither: "Ursula Leyen", "Thomas Maizière", "Jan Aken". 150 of the 62,072 speeches and 174 of the 47,001 contributions now carry the full name; two more speakers are corrected in 2 speeches and 2 contributions. Nobody is split into two people or merged with another. The store holds 6,434 people before and after, and no speech, vote or fact moves.
 
 ### Fixed
 
