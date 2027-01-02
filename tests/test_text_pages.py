@@ -202,7 +202,7 @@ class SourcesPageTests(unittest.TestCase):
         page = Page(quellen.page())
         self.assertIn("Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung.", page.text())
         # A store without the Stammdaten is a supported build, so the entry may not promise what they give.
-        self.assertIn("Enthält der Datenstand die MdB-Stammdaten des Bundestages, stammen daraus die Mandate und Zugehörigkeiten der Abgeordneten.", page.text())
+        self.assertIn("Enthält der Datenstand die MdB-Stammdaten des Bundestages, stammen daraus die Mandate und Zugehörigkeiten der Abgeordneten, ihr Wahlkreis und ihre Landesliste, Geburtsjahr, Geschlecht und Beruf.", page.text())
         self.assertIn("MdB-Stammdaten beim Bundestag", [link.text() for link in page.select('a[href="https://www.bundestag.de/services/opendata"]')])
         self.assertNotIn("Primärquellen", page.select("main")[0].text())
         self.assertIn("Quellenlinks führen zu Bundestag, DIP und abgeordnetenwatch.de.", page.select("footer")[0].text())

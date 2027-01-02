@@ -1,6 +1,6 @@
 # Datenlizenz und Namensnennung
 
-<!-- Übersetzt aus LICENSE-DATA.md, SHA-256: 63bac8fec2f21a9e14c4533f06c47a96cedcc8787baeaaf4a9296f676ffd2d71 -->
+<!-- Übersetzt aus LICENSE-DATA.md, SHA-256: e44c5089d18dcd2cb2950372319c182f70def24702f14975af88ae2e58a29a37 -->
 
 Dies ist die deutsche Übersetzung von [LICENSE-DATA.md](LICENSE-DATA.md). Maßgeblich ist die englische Fassung.
 

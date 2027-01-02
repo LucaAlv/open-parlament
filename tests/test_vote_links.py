@@ -1049,7 +1049,7 @@ class PersistBasisTests(unittest.TestCase):
                     pulse_store.require_current_schema(conn)
             finally:
                 conn.close()
-        self.assertEqual(pulse_store.SCHEMA_VERSION, 27)
+        self.assertEqual(pulse_store.SCHEMA_VERSION, 28)
 
     def test_persist_refuses_a_placement_the_rule_does_not_make(self) -> None:
         built = fixture_report()
