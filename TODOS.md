@@ -2317,6 +2317,7 @@ The week radar shipped in 0.3.0.0 (#58, 2026-09-18), so the remaining items are 
 10. ~~**Behaviour of Aktuell without a test.**~~ **Done 2027-01-02:** four tests, each seen to fail on the mutation it names.
 11. **A week chosen with `--week` says nothing on newer votes.** "Letzte namentliche Abstimmung" then names the newest vote of the store, and no note stands there if the search for votes of a newer week is unfinished.
 12. **Comments that still name parts of the old page:** `render/pages/dossier.py` (the print rule of `.cut-list` compares itself with "the sparkline table"), and "card" for the blocks of the Wochenvergleich in the docstrings of `render/pages/puls.py`. No output depends on them.
+13. **The votes archive and the Dossier still say "Kein Ergebnis verfügbar" where a recommendation to reject fails** (`render_result_badge` in `features/votes.py`). The result is known then, only the Antrag is left undecided; the Vote lead says so since PR 453 ("Empfehlung abgelehnt"). No stored vote has the case (0 of 750).
 
 **Effort:** S
 **Priority:** P2 (1 before the site goes online, the rest with the restyles)
