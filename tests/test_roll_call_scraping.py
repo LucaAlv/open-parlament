@@ -211,6 +211,15 @@ class VoteResultTests(unittest.TestCase):
     def test_missing_counts_are_unknown(self) -> None:
         self.assertEqual(dip.vote_result(official=None, yes_count=0, no_count=0), (None, None))
 
+    # Value: protects=a tally the source printed only in part gives no outcome; fails_when=a missing Nein count is read as 0
+    #   and a vote of 300 Ja reads as accepted; why_new=the store keeps the missing count as NULL, the outcome did not;
+    #   seam=interpret_vote
+    def test_a_vote_with_one_count_missing_has_no_derived_outcome(self) -> None:
+        for total in ({"yes": 300, "no": None}, {"yes": None, "no": 300}, {"yes": 300}):
+            vote = {"title": "Antrag zur Rente", "total": total}
+            dip.interpret_vote(vote)
+            self.assertEqual((vote["result_raw"], vote["result_source"]), (None, None), total)
+
 
 class OfficialVoteResultTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -256,6 +265,20 @@ class OfficialVoteResultTests(unittest.TestCase):
             '<h2 class="bt-artikel__aside-section-title">Beschluss</h2>'
             f"{body}</div>\n<div class=\"bt-artikel__aside-section\">"
         )
+
+    # Value: protects=a tally the source printed only in part never picks a Beschluss sentence; fails_when=a missing Nein
+    #   count is read as 0 and matches a block with "Nein: 0"; why_new=the count was read with `or 0`; seam=fetch_roll_call_vote_detail
+    def test_a_missing_count_matches_no_tally(self) -> None:
+        accepted = self._section("<p>Gesamt: 300 Ja: 300 Nein: 0<br/>Antrag angenommen</p>")
+        rejected = self._section("<p>Gesamt: 300 Ja: 0 Nein: 300<br/>Antrag abgelehnt</p>")
+        for section, yes, no, expected in (
+            (accepted, 300, 0, ("accepted", "official")), (accepted, 300, None, (None, None)),
+            (rejected, 0, 300, ("rejected", "official")), (rejected, None, 300, (None, None)),
+        ):
+            with self.subTest(yes=yes, no=no), patch.object(dip, "fetch_html", side_effect=[section, ""]), \
+                    patch.object(dip, "namenslisten_entries", return_value=[]):
+                vote = dip.fetch_roll_call_vote_detail({"id": "1", "title": "Antrag zur Rente", "total": {"yes": yes, "no": no}})
+                self.assertEqual((vote["result_raw"], vote["result_source"]), expected)
 
     def test_negation_behind_an_entity_or_markup_is_still_refused(self) -> None:
         for body in (

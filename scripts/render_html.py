@@ -2465,12 +2465,15 @@ def render_type_mix(
     return f'<ul class="week-list">{"".join(rows)}</ul>'
 
 def render_vote_stack(counts: dict[str, Any], total: int | None = None) -> str:
-    total = total if total is not None else sum(int(counts.get(key) or 0) for key in VOTE_LABELS)
+    """The bar of a tally. It shares out the whole of it, so one count the source does not give leaves it empty."""
+    if any(counts.get(key) is None for key in VOTE_LABELS):
+        return '<div class="vote-stack empty"></div>'
+    total = total if total is not None else sum(int(counts[key]) for key in VOTE_LABELS)
     if total <= 0:
         return '<div class="vote-stack empty"></div>'
     parts = []
     for key, label in VOTE_LABELS.items():
-        count = int(counts.get(key) or 0)
+        count = int(counts[key])
         if count <= 0:
             continue
         width = max(3, count / total * 100)
@@ -2482,8 +2485,9 @@ def render_vote_stack(counts: dict[str, Any], total: int | None = None) -> str:
 
 
 def render_vote_pills(counts: dict[str, Any]) -> str:
+    """A count the source does not give is a dash, not a 0."""
     return "".join(
-        f'<span class="vote-pill vote-{key}">{esc(label)} <strong>{esc(counts.get(key) or 0)}</strong></span>'
+        f'<span class="vote-pill vote-{key}">{esc(label)} <strong>{"–" if counts.get(key) is None else esc(counts[key])}</strong></span>'
         for key, label in VOTE_LABELS.items()
     )
 

@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.73.0] - 2027-01-02
+
+If bundestag.de ever prints the total of a vote only in part, the site and the data now say that a number is missing. Until now, a vote with 300 Ja and no number for Nein would have shown "nein 0", a bar full of Ja and the result "Angenommen". No stored vote has such a gap, because all 750 hold all four numbers. No figure moves.
+
+### Fixed
+
+- **A missing number in a vote total reads "–", and the bar beside it stays empty.** The bar shares out the whole total, so it is drawn only when Ja, Nein, Enthaltungen and the votes not cast are all known.
+- **No result is calculated when the number of Ja or Nein is missing.** The result stays open. The program does not take it from the text on the vote's own page or from DIP, the Bundestag's documentation system, because it matches both by these numbers. The codebook and the data methods now name this case.
+- **The script that measures how many speakers abgeordnetenwatch knows says "unknown" where it did not count.** An answer kept from an earlier run may not say how many politicians the search found. The list of speakers with several matches was empty then, and is now null.
+
+### Changed
+
+- **Every place in the code that reads a missing number as 0 has been checked.** 29 entries are left on the list, and `TODOS.md` gives the reason for each. None stores or publishes an unknown number as 0 today. One gap that no vote has reached stays open there. If the numbers of a single parliamentary group were printed only in part, the missing ones would still be stored as 0.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.

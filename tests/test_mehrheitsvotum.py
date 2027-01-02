@@ -327,6 +327,26 @@ class AbweichlerParityTests(unittest.TestCase):
 
 
 class LabelTests(unittest.TestCase):
+    # Value: protects=the panel shows a count the source did not print as unknown; fails_when=it prints "Nein 0";
+    #   why_new=the store keeps NULL there, the pills printed 0; seam=render_vote_pills
+    def test_a_count_the_source_does_not_give_is_shown_as_a_dash(self) -> None:
+        import render_html as html
+
+        self.assertEqual(
+            re.findall(r"vote-(\w+)\">[^<]*<strong>([^<]*)</strong>", html.render_vote_pills({"yes": 300, "no": None, "abstain": 0})),
+            [("yes", "300"), ("no", "–"), ("abstain", "0"), ("absent", "–")])
+
+    # Value: protects=the bar beside the pills shares out only a tally the source gives whole; fails_when=300 Ja with an
+    #   unknown Nein fills the bar with Ja; why_new=the bar summed a missing count as 0; seam=render_vote_stack
+    def test_a_vote_total_with_a_missing_count_draws_an_empty_bar(self) -> None:
+        import render_html as html
+
+        for total in ({"yes": 300, "no": None, "abstain": None, "absent": None}, {"yes": 300, "no": 200, "abstain": 5}, {}):
+            self.assertEqual(html.render_vote_stack(total), '<div class="vote-stack empty"></div>', total)
+        self.assertEqual(
+            re.findall(r'vote-(\w+)" style="width:([\d.]+)%', html.render_vote_stack({"yes": 300, "no": 100, "abstain": 0, "absent": 100})),
+            [("yes", "60.00"), ("no", "20.00"), ("absent", "20.00")])
+
     def test_an_uncast_stimme_is_labelled_nicht_abgegeben_everywhere(self) -> None:
         import render_html as html
 

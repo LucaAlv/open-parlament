@@ -1,7 +1,7 @@
 {
   "_about": "Findings of tests/test_code_rules.py that the rules allow. or_zero is frozen at the rule's introduction (2026-11-18): entries are only lowered or removed, never added. nullable_comparisons lists each audited comparison with why it is right, or the TODO that fixes it.",
   "or_zero": {
-    "reason": "Predate the rule and are not audited yet: TODOS.md \"Audit the or-0 baseline\".",
+    "reason": "Predate the rule. Audited 2027-01-02: none stores or publishes an unknown as 0. TODOS.md \"Audit the or-0 baseline\" says why for each.",
     "entries": [
       {
         "file": "scripts/abgeordnetenwatch.py",
@@ -107,18 +107,6 @@
       },
       {
         "file": "scripts/facts.py",
-        "function": "_citation",
-        "expression": "row.get('no_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/facts.py",
-        "function": "_citation",
-        "expression": "row.get('yes_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/facts.py",
         "function": "_observe_grouped_extreme",
         "expression": "row.get('tie_value') or 0.0",
         "count": 1
@@ -136,27 +124,9 @@
         "count": 1
       },
       {
-        "file": "scripts/measure_aw_match_share.py",
-        "function": "measure",
-        "expression": "answer.get('candidates') or 0",
-        "count": 1
-      },
-      {
         "file": "scripts/member_rows.py",
         "function": "collect_abgeordnete",
         "expression": "mp['speech_count'] or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/persist_store.py",
-        "function": "_repoint_party",
-        "expression": "duplicate[name] or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/persist_store.py",
-        "function": "_repoint_party",
-        "expression": "existing[name] or 0",
         "count": 1
       },
       {
@@ -179,62 +149,14 @@
       },
       {
         "file": "scripts/render_html.py",
-        "function": "render_vote_pills",
-        "expression": "counts.get(key) or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/render_html.py",
-        "function": "render_vote_stack",
-        "expression": "counts.get(key) or 0",
-        "count": 2
-      },
-      {
-        "file": "scripts/render_html.py",
         "function": "week_topic_rows",
         "expression": "row['index'] or 0",
         "count": 1
       },
       {
         "file": "scripts/validate_dip_protocol.py",
-        "function": "_read_contradicted_official_result",
-        "expression": "counts.get('no') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/validate_dip_protocol.py",
-        "function": "_read_contradicted_official_result",
-        "expression": "counts.get('yes') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/validate_dip_protocol.py",
         "function": "build_report",
         "expression": "(enrichment.get('api_totals') or {}).get('matched_roll_call_vote_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/validate_dip_protocol.py",
-        "function": "fetch_roll_call_vote_detail",
-        "expression": "total.get('no') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/validate_dip_protocol.py",
-        "function": "fetch_roll_call_vote_detail",
-        "expression": "total.get('yes') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/validate_dip_protocol.py",
-        "function": "interpret_vote",
-        "expression": "counts.get('no') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/validate_dip_protocol.py",
-        "function": "interpret_vote",
-        "expression": "counts.get('yes') or 0",
         "count": 1
       },
       {

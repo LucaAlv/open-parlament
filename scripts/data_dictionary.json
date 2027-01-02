@@ -1994,7 +1994,7 @@
           "license": "bundestag-abstimmungen"
         },
         "result_raw": {
-          "meaning": "Ausgang dessen, worüber abgestimmt wurde: accepted (angenommen) oder rejected (abgelehnt), aus der Quelle in result_source. Lief die Abstimmung über die Empfehlung, einen Antrag abzulehnen (inverted = 1), ist es der Ausgang der Empfehlung, außer result_scope ist application; den Ausgang des Antrags gibt application_result. NULL, wo weder bundestag.de noch DIP ein zuordenbares Ergebnis gibt und nicht gerechnet wird: bei Verfahren mit besonderer Mehrheit und ohne Ja- und Nein-Stimmen.",
+          "meaning": "Ausgang dessen, worüber abgestimmt wurde: accepted (angenommen) oder rejected (abgelehnt), aus der Quelle in result_source. Lief die Abstimmung über die Empfehlung, einen Antrag abzulehnen (inverted = 1), ist es der Ausgang der Empfehlung, außer result_scope ist application; den Ausgang des Antrags gibt application_result. NULL, wo weder bundestag.de noch DIP ein zuordenbares Ergebnis gibt und nicht gerechnet wird: bei Verfahren mit besonderer Mehrheit, ohne Ja- und Nein-Stimmen und wo bundestag.de die Zahl der Ja- oder der Nein-Stimmen nicht nennt.",
           "unit": "Ergebniscodes accepted/rejected als Text oder NULL.",
           "source": "Projektableitung aus den Bundestags-Abstimmungsseiten, der in DIP verzeichneten Beschlussfassung und den Stimmenzahlen; siehe result_source.",
           "license": "eigene-auswertung"

@@ -1137,7 +1137,7 @@ def _repoint_party(conn: sqlite3.Connection, old_id: str, new_id: str) -> None:
                 (new_id, duplicate["vote_id"], old_id),
             )
             continue
-        merged = [int(existing[name] or 0) + int(duplicate[name] or 0) for name in counts]
+        merged = [existing[name] + duplicate[name] for name in counts]
         merged_by_name = dict(zip(counts, merged))
         # The merge changes yes/no/abstain totals, so the Mehrheitsvotum must
         # be recomputed from them - leaving the keeper row's old leading_vote
