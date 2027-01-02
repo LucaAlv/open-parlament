@@ -13,14 +13,18 @@ One page per vote, in this order:
 5. **Worum es geht** (`#worum-es-geht`): DIP's abstract of each Vorgang, or the quoted demands of the Antrag.
 6. **Unterlagen** (`#unterlagen`): Drucksachen, committee, Vorgang, Gesetzesvorhaben, the Sitzung's Dossier, the Bundestag's list and report.
 
-## Address and anchors
+## Implementation plan
+
+The store holds everything a vote's page needs, but the components refuse the states that were open until now. The plan: one rule says what a vote decided, the existing wall draws who voted how, and a new page module puts both on a page per vote, written from the store. `UnsettledVoteState` can go.
+
+### Address and anchors
 
 - `votes/abstimmung-<id>.html`. `<id>` is `votes.id`, bundestag.de's own number, so the address and the citation "bundestag.de, Abstimmung 1009" carry the same number. Runner-up: `votes/vote-1009.html`, like `bills/bill-<id>.html`; a cited address should read in the language of the page.
 - One function makes it (`render.common.vote_path`). Any character outside `[A-Za-z0-9-]` is escaped as `vote_anchor_id` does today, so both share the rule. All 750 ids are digits.
 - The four anchors above are promised. No anchor per Fraktion or member: nothing needs one yet, and a promise can't be taken back.
 - `docs/stable-ids.md` records both.
 
-## The verdict, case by case
+### The verdict, case by case
 
 `derive.vote_verdict` decides it once, from stored columns. It returns the words and the case; the page and, after the merge, the Vote lead print them.
 
@@ -37,7 +41,7 @@ One page per vote, in this order:
 
 The result's source always follows: "laut Beschluss auf bundestag.de", "laut DIP", or "aus den Stimmenzahlen berechnet" (8 votes).
 
-## Other states
+### Other states
 
 - **(b)** Every sitting is acquired whole. A vote's page exists only for a stored vote, so the state belongs to lists; the archive says it when a sitting is not complete.
 - **(c)** A missing count reads "nicht überliefert" and the strip gives way. A Stimme `unknown` stands in the text list under "Stimme nicht überliefert", without a card, and a line above the wall says how many cards are missing. No stored vote has either, so tests use built ones.
@@ -46,7 +50,7 @@ The result's source always follows: "laut Beschluss auf bundestag.de", "laut DIP
 
 `UnsettledVoteState` goes. The signatures of `strip`, `key`, `wall` and `wall_text` stay, because `dossier` and `aktuell` build on them today.
 
-## Where the code goes
+### Where the code goes
 
 | Part | Place |
 |---|---|
@@ -56,18 +60,18 @@ The result's source always follows: "laut Beschluss auf bundestag.de", "laut DIP
 | The page | `render/pages/vote.py` |
 | Writing, and deleting pages of votes the store no longer holds | `build_site.write_vote_pages` |
 
-## How it is checked
+### How it is checked
 
 - Tests first: each row of the verdict table, each state, the address, the sweep of old pages.
 - A script over all 750 pages reads the HTML back and compares verdict, totals, each Fraktion's counts, number of cards, names, direction words and the people who departed with SQL on the store. It doesn't call the functions under test.
 - By hand: a sample, all 8 votes without a known direction on a Beschlussempfehlung, and the excerpt against the verdict on all 118 inverted votes.
 - The browser check at 375 and 1280 px, light and dark, and the totals on the first screen at 375 by 667.
 
-## Not in this PR
+### Not in this PR
 
 Strips on the archive's rows; links from Dossier, Aktuell, person and bill pages (other agents' files today); the Vote lead.
 
-## What can fail
+### What can fail
 
 | Failure | What happens |
 |---|---|
@@ -78,17 +82,17 @@ Strips on the archive's rows; links from Dossier, Aktuell, person and bill pages
 | No store file | No vote page, as the archive is empty |
 | 750 pages with up to 736 members make the build slow or large | Measured before the PR. Cards of one kind in a row are one repeated string, not one template call each |
 
-## Alternatives
+### Alternatives
 
 - **The Dossier panel is the page.** It exists and has an anchor. But it shows a vote inside a page of up to several MB, and its address depends on the Sitzung.
 - **One page that reads the vote from the address by script.** One file instead of 750, but it shows nothing without script, search engines do not find it, and it can't be archived.
 - **The verdict as `h1`.** "Antrag abgelehnt" would then name 100 pages. The heading names the vote, the verdict follows at `display` size.
 
-## What can't be undone
+### What can't be undone
 
 Nothing today: no page is published. After the first upload the address and the four anchors are cited, and changing them breaks links. That is why both are decided here.
 
-## Still uncertain
+### Still uncertain
 
 - Whether the totals reach the first screen at 375 by 667 px with a heading, a verdict, a title of up to 500 characters and the sentence on the direction. Measured on the built pages; if not, the long title is what gives way, not the sentence.
 - DIP's note on a ballot is stored as this site puts it together ("Drucksache 18/857: 469:118:2 (Annahme der Vorlage)"). The origin line says "DIP, Beschlussfassung" and the text is not set as a quotation.
