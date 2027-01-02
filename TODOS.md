@@ -505,6 +505,19 @@ Paths the check does not cover at all; `xml_contributions` has the same gaps:
 **Priority:** P3
 **Depends on:** 4 to 6 belong to PR 4 of `docs/plans/dossier-restyle.md`
 
+### The parts for a Sitzung's page (PR 3 of the restyle): what the land review of 2027-01-02 leaves
+
+**What:** points the `/land` review of `claude/dossier-parts` found and the fix-now rule defers. Only the specimen page shows these parts so far; the looks (1 to 3) reach readers with PR 4, so settle them there.
+1. **A row in the list of speakers does not react to the mouse, and its underline is darker than every other link's.** `.speaker > .frak` in `site.css` sets the `text-decoration` shorthand, so the colour falls back to the text's; `a:hover` changes only the `<a>`, which has no underline (measured: 1px and `rgb(28, 30, 34)` with and without hover, where a link has `rgb(133, 135, 140)`). `DESIGN.md`: 1px in `slip-edge`, ink and 2px on hover. Fix: `text-decoration-color: var(--edge)` there, and `.speaker:hover > .frak` with `--ink` and 2px in the `(hover: hover)` block.
+2. **Two small headings are at weight 700 instead of 600:** `.speech-kind` ("Ansprache") and `.contribution > h4` ("Kurzintervention: …"). `site.css` has no font for `h4`, so the browser's bold applies. Fix: give both a token font.
+3. **A Kurzintervention has a hairline above it only.** `DESIGN.md`, "Reading a speech", and the comment in `site.css` say "between hairlines"; the last one ends at the slip's edge. Add the lower line or change both sentences.
+4. **Tests that do not notice a break** (tried with mutations): the Fraktion's colour class on a Rede and a speaker row; the link on the name of a Kurzintervention; the targets of the ranking and the Drucksachen; `scrollIntoView` in `arrive` (Chrome scrolls by itself); the measure of `.speech-text`; the 20,000-character paragraph is passed in, but nothing looks at its width. The comment in `komponenten_browser_check.js` says an unlinked Drucksache is not stretched to 44px, and no assertion checks that.
+5. **For PR 4's calls:** `ranking(rows, of=0)` raises, also without rows, so a Sitzung without Reden needs its sentence first. `speech()` raises for `fraktion=None` without a `kind`, and the store has Reden whose `fraktion` is NULL, so the page passes "Unbekannt" or the office. `.speech-text` is also a class of today's Dossier; its old rule goes with the page's own CSS.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** PR 4 of `docs/plans/dossier-restyle.md`
+
 ### Store digest and gate/loader edges: what the land review of 2026-12-11 leaves
 
 **What:** wording, test hygiene and latent shapes that the `/land` review of store-gate-loader-edges (2026-12-11; a fresh-eyes subagent and `code-review` at high) found and the fix-now rule defers. No current input reaches any of them: `.context/site` (806 reports) gives check 7 no problem.
