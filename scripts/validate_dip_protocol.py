@@ -4013,10 +4013,12 @@ def reconcile_reden(sitting: str, inventory: dict[str, str], statuses: dict[str,
         raise ReconciliationError(f"{sitting}: rede reconciliation: status for units the source does not hold: {', '.join(unknown)}")
 
 
-def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = None) -> dict[str, Any]:
+def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = None, *, tree: ET.Element | None = None) -> dict[str, Any]:
     """Parse one Plenarprotokoll XML. ``reviewed``: the reviewed-list entries
-    of this sitting; by default those of ``scripts/reviewed_units.json``."""
-    root = protocol_text.read_protocol(xml_text)
+    of this sitting; by default those of ``scripts/reviewed_units.json``. ``tree``: what
+    ``protocol_text.read_protocol`` gave for this text, when the caller has it; the parse
+    marks it and moves parts of it."""
+    root = protocol_text.read_protocol(xml_text) if tree is None else tree
     unwrap_quotes(root)
     loose_keys = loose_marker_keys(root)
     mark_stage_direction_names(root)

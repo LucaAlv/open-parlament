@@ -31,6 +31,7 @@ reviewed_units.use(DEMO_ENTRIES)
 
 import reviewed_vote_links  # noqa: E402
 import validate_dip_protocol as dip  # noqa: E402  diff-guard-ok: scripts/ is on sys.path only after the lines above
+import zwischenrufe  # noqa: E402
 
 # Likewise for the vote-link review: a drop or flag entry of a real sitting would
 # act on (or refuse) a synthetic report with that sitting's number. A test of
@@ -63,15 +64,20 @@ def stage_drucksache(output_dir: Path, number: str, typ: str) -> None:
     (folder / "drucksachen-2024-05-01_open.json").write_text(json.dumps({"positions": [position]}), encoding="utf-8")
 
 
+#: The counts of a sitting whose file prints no note, as its report holds them.
+NO_REACTIONS = {"version": zwischenrufe.VERSION, "sides": [], "kinds": []}
+
+
 def stamp_reviewed(report: dict) -> dict:
     """Give a hand-built report the reviewed digest a parse under the active list
     would record for its sitting, the vote-link inputs version, the heading paragraphs version and the cut rule
     (with its count of printed Reden) every parse records, unless it has them. Without them the report reads as
-    stale (build_site.stale_causes, P3b, "votes", "cut" and "heading")."""
+    stale (build_site.stale_causes, P3b, "votes", "cut", "heading" and "reactions")."""
     import protocol_cut
     import validate_dip_protocol as dip
     import vote_links
 
+    report.setdefault("xml_reactions", NO_REACTIONS)
     protocol = report.setdefault("protocol", {})
     number = str(protocol.get("dokumentnummer") or "").strip()
     protocol.setdefault("reviewed_digest", reviewed_units.sitting_digest(number))

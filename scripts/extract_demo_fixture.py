@@ -26,8 +26,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import protocol_text
 import reviewed_units
 import validate_dip_protocol as dip
+import zwischenrufe
 
 
 DOCUMENT_NUMBER = "21/84"
@@ -48,7 +50,8 @@ TITLES = {
 
 
 def extract_report(xml_path: Path) -> dict[str, Any]:
-    parsed = dip.parse_protocol_xml(xml_path.read_text(encoding="utf-8"))
+    xml_text = xml_path.read_text(encoding="utf-8")
+    parsed = dip.parse_protocol_xml(xml_text)
     header = parsed.get("xml_protocol") or {}
     if f"{header.get('wahlperiode')}/{header.get('sitzung_nr')}" != DOCUMENT_NUMBER:
         raise ValueError(f"{xml_path} is not the XML of Plenarprotokoll {DOCUMENT_NUMBER}")
@@ -118,7 +121,7 @@ def extract_report(xml_path: Path) -> dict[str, Any]:
         },
         "votes": [],
     }
-    return {
+    report = {
         "fixture_provenance": {
             "source": XML_URL,
             "extracted_scope": "Plenarprotokoll 21/84, Tagesordnungspunkt 32 a/b",
@@ -161,6 +164,9 @@ def extract_report(xml_path: Path) -> dict[str, Any]:
             "extracted_text_char_count": sum(int(speech.get("char_count") or 0) for speech in speeches),
         },
     }
+    # Of the whole sitting: a report counts no smaller unit (docs/plans/zwischenrufe-zahlen.md).
+    zwischenrufe.count_report(report, protocol_text.read_protocol(xml_text))
+    return report
 
 
 def parse_args() -> argparse.Namespace:

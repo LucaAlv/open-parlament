@@ -799,7 +799,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Mit einem SQL-`LIMIT` enden r1-meiste-reden, r2-textanteil-fraktion, r3-abweichler, "
                       "r4-knappste-abstimmungen, r5-vorgaenge-meiste-reden, r6-ausschuss:", intro)
         self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre, r8-gleiches-mehrheitsvotum, "
-                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang, r12-politikfelder-debatten, r13-fehlende-reden, r14-begriffe-quartal, r15-begriffe-debatten, r16-begriffe-woerter, r17-beteiligung-sitzungen, r19-sitzungswochen.", intro)
+                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang, r12-politikfelder-debatten, r13-fehlende-reden, r14-begriffe-quartal, r15-begriffe-debatten, r16-begriffe-woerter, r17-beteiligung-sitzungen, r19-sitzungswochen, r21-reaktionen.", intro)
         self.assertNotIn("Alle Abfragen", intro)
         self.assertNotIn("Link-IDs", intro)
 
@@ -1956,7 +1956,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         sentence = f"laut DIP 3 von {total} (" + f"{300 / total:.1f}".replace(".", ",") + " %) in der 20. Wahlperiode"
         caveats = {recipe["id"]: recipe["caveat"] or "" for recipe in manifest["recipes"]}
         self.assertEqual({key for key, caveat in caveats.items() if sentence in caveat},
-                         {"r1-meiste-reden", "r2-textanteil-fraktion", "r5-vorgaenge-meiste-reden", "r16-begriffe-woerter", "r19-sitzungswochen"})
+                         {"r1-meiste-reden", "r2-textanteil-fraktion", "r5-vorgaenge-meiste-reden", "r16-begriffe-woerter", "r19-sitzungswochen", "r21-reaktionen"})
         self.assertEqual(daten.render_daten_recipes(manifest, mp_lookup={}, document_numbers=set(), bill_slugs=set()).count(sentence), 5)
         codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
         self.assertIn(f"| 20 | SPD | {stored['SPD']} | 1 |", codebook)
@@ -2275,7 +2275,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_every_csv_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 55)
+        self.assertEqual(len(csv_files), 57)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
@@ -2284,7 +2284,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "vote_link_reviews-local.csv.gz", "sitting_coverage-local.csv.gz", "person_overview-local.csv.gz", "speech_overview-local.csv.gz",
             "vote_member_overview-local.csv.gz", "proceeding_overview-local.csv.gz", "regierungsfraktionen-local.csv.gz",
             "sittings-local.csv.gz", "sitting_catalog_stand-local.csv.gz", "coverage_exclusions-local.csv.gz",
-            "protocol_acquisition-local.csv.gz", "protocol_warnings-local.csv.gz", "agenda_item_heading_paragraphs-local.csv.gz",
+            "protocol_acquisition-local.csv.gz", "protocol_warnings-local.csv.gz", "reactions-local.csv.gz", "reaction_notes-local.csv.gz", "agenda_item_heading_paragraphs-local.csv.gz",
         ):
             with self.subTest(name=name):
                 self.assertIn(name, csv_files)
@@ -2328,7 +2328,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 59)
+        self.assertEqual(manifest["export_format"], 62)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -3012,6 +3012,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "proceeding_positions": ["id"], "proceedings": ["id"], "protocols": ["id"],
             "regierungsfraktionen": ["wahlperiode", "zusammenschluss", "valid_from"],
             "protocol_acquisition": ["protocol_id", "component"], "protocol_warnings": ["protocol_id", "rank"],
+            "reactions": ["protocol_id", "side", "kind"], "reaction_notes": ["protocol_id", "kind"],
             "schema_migrations": ["version"], "sitting_catalog_stand": ["fetched_at"], "sitting_coverage": ["document_number"],
             "sittings": ["id"], "speech_overview": ["speech_id"], "speech_words": ["speech_id"],
             "term_mentions": ["speech_id", "topic", "word"], "term_patterns": ["topic", "pattern"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],

@@ -115,6 +115,7 @@ import persist_store as pulse_store
 import validate_dip_protocol as dip
 import vote_links
 import protocol_cut
+import protocol_text
 import reviewed_end_times
 import reviewed_vote_links
 import dip_cache
@@ -146,6 +147,7 @@ from sitting_coverage import EXCLUSION_REASONS
 import sitzungskalender
 import week_radar_feed
 import weekly
+import zwischenrufe
 from derive import V1_FIRST_WAHLPERIODE
 from publication_state import Gap, GapReason
 from stable_ids import (
@@ -2769,7 +2771,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     Einzelplan on (``dip.lacks_budget_positions``), "readings" when an item lacks the reading of a Gesetz or motion DIP
     names for one of its Reden (``dip.lacks_spoken_readings``), "outcome" when it holds a vote judged
     by an older rule (``dip.VOTE_OUTCOME_VERSION``), which needs no XML, "matching" when the DIP positions it stores
-    were matched with its items by an older rule (``dip.DIP_MATCH_VERSION``).
+    were matched with its items by an older rule (``dip.DIP_MATCH_VERSION``), "reactions" when its counts of
+    Beifall, Lachen and Zurufe are missing or made by an older reader (``zwischenrufe.VERSION``).
     Empty when current."""
     causes = []
     summary = report.get("validation_summary") or {}
@@ -2796,6 +2799,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     if (summary.get("dip_match_version") != dip.DIP_MATCH_VERSION
             and (report.get("api_records") or {}).get("vorgangspositionen") is not None):
         causes.append("matching")
+    if (report.get("xml_reactions") or {}).get("version") != zwischenrufe.VERSION:
+        causes.append("reactions")
     return tuple(causes)
 
 
@@ -2832,6 +2837,7 @@ def stale_clauses(stale: list[dict[str, Any]]) -> list[str]:
         ("readings", "lack the DIP position of a debated reading (docs/plans/spoken-readings.md)"),
         ("outcome", f"hold votes judged by an older rule for the outcome ({dip.VOTE_OUTCOME_VERSION})"),
         ("matching", f"hold DIP records matched with their items by an older rule ({dip.DIP_MATCH_VERSION})"),
+        ("reactions", f"lack the current counts of Beifall, Lachen and Zurufe ({zwischenrufe.VERSION})"),
     ):
         numbers = sorted(_report_number(entry) for entry in stale if cause in stale_causes(entry["report"]))
         if numbers:
@@ -2913,10 +2919,14 @@ def reparse_cached_xml(
         # By object: a re-parse that adds a TOP renumbers the items around it.
         profiles = {id(item): speaker_profiles(item) for item in [report, *(report.get("agenda_items") or [])]}
         try:
-            parsed = dip.parse_protocol_xml(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+            tree = protocol_text.read_protocol(text)
+            printed = copy.deepcopy(tree)  # the parse moves and marks parts of its own
+            parsed = dip.parse_protocol_xml(text, tree=tree)
             # A staged list can be older than the report: it only names papers of a Vorgang no item of this sitting has any of.
             filled = {key: staged[key] for key in staged.keys() - linked_vorgaenge(report)}
             dip.reparse_report_xml(report, parsed, {**filled, **vorgaenge} if filled else vorgaenge)
+            zwischenrufe.count_report(report, printed)
         except protocol_cut.ProtocolCutError as exc:
             # The file or the cached DIP Aktivitäten say something the cut rule cannot place: a re-fetch cannot help.
             raise CachedReportError(f"{path} of {document_number}: {exc}", [document_number],
@@ -4248,6 +4258,8 @@ def fetch_report(
     # end time or a reviewed vote link that no longer fits, a vote it cannot read and
     # two Beiträge with one key too, but by then this report would have taken the
     # place of the one that is cached.
+    if "text" in xml_sink:
+        zwischenrufe.count_report(report, protocol_text.read_protocol(xml_sink["text"]))
     derive.check_sprechrollen([report])
     pulse_store.corrected_end(report.get("protocol") or {})
     derive.require_vote_shape(report)

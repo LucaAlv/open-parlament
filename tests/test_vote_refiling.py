@@ -536,7 +536,7 @@ class CachedStammdatenTests(unittest.TestCase):
                     fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1)], vote_id="501")
         refused = vote(member("Kamann, Uwe", "fraktionslos", "no"), fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1)],
                        vote_id="502")
-        report = {"validation_summary": {"speech_kinds_version": pulse_store.speech_kinds.VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None},
+        report = {"xml_reactions": _support.NO_REACTIONS, "validation_summary": {"speech_kinds_version": pulse_store.speech_kinds.VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None},
                   "protocol": {"id": "p19-30", "dokumentnummer": "19/30", "datum": "2018-06-01"},
                   "agenda_items": [{"index": 1, "heading": "Test", "votes": [good, refused]}]}
         entries = [{"report": report, "report_path": Path(self._tmp.name) / "plenarprotokoll-19-30.json"}]
@@ -603,7 +603,7 @@ class RebuildStammdatenTests(unittest.TestCase):
         # One report object across rebuilds, as the offline path reuses it: a stale mark must not survive.
         the_vote = vote(member("Kamann, Uwe", "AfD", "yes"), member("Müller, Max", "AfD", "no"),
                         fractions=[fraction("AfD", yes=1, no=1)], day="2019-06-01", vote_id="501")
-        report = {"validation_summary": {"speech_kinds_version": pulse_store.speech_kinds.VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None},
+        report = {"xml_reactions": _support.NO_REACTIONS, "validation_summary": {"speech_kinds_version": pulse_store.speech_kinds.VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None},
                   "protocol": {"id": "p19-30", "dokumentnummer": "19/30", "datum": "2019-06-01"},
                   "agenda_items": [{"index": 1, "heading": "Test", "votes": [the_vote]}]}
         self.entries = [{"report": report, "report_path": Path(self._tmp.name) / "plenarprotokoll-19-30.json"}]

@@ -342,7 +342,7 @@ class ReparseCachedXmlTests(unittest.TestCase):
     #   fails_when=the warning drops the count, --fetch-xml or --offline --repersist, fires for a marked report, or the return count is wrong;
     #   why_new=the warning text was only checked as a side effect of repersist_cached_reports on one report; seam=none
     def test_warn_unparsed_reports_names_the_stale_count_and_the_fix(self) -> None:
-        current = {"report": _support.stamp_reviewed({"validation_summary": {"speech_kinds_version": speech_kinds.VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None}})}
+        current = {"report": _support.stamp_reviewed({"xml_reactions": _support.NO_REACTIONS, "validation_summary": {"speech_kinds_version": speech_kinds.VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None}})}
         old = {"report": _support.stamp_reviewed({"validation_summary": {"xml_speech_count": 1}})}
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
@@ -1437,7 +1437,7 @@ class RepersistTests(unittest.TestCase):
         self.assertTrue(rebuilt.replaced)
         conn = sqlite3.connect(self.database)
         try:
-            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 27)
+            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 30)
             self.assertGreater(conn.execute("SELECT COUNT(*) FROM vote_fractions").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM vote_fractions WHERE rank < 1").fetchone()[0], 0)
         finally:

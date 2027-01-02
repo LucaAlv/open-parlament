@@ -29,7 +29,7 @@ import vote_links
 def report(pid='s1', names=('Ada Example',)):
     return {'protocol': {'id':pid,'dokumentnummer':f'21/{pid[-1]}','datum':'2026-06-10',  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
                          'reviewed_digest':_support.reviewed_units.sitting_digest(f'21/{pid[-1]}')},  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
-            'validation_summary':{'speech_kinds_version': speech_kinds.VERSION, 'vote_inputs_version': vote_links.INPUTS_VERSION, 'heading_paragraphs_version': build.dip.HEADING_PARAGRAPHS_VERSION, 'cut_rule_version': protocol_cut.CUT_RULE_VERSION, 'protocol_cut': None},
+            'xml_reactions': _support.NO_REACTIONS, 'validation_summary':{'speech_kinds_version': speech_kinds.VERSION, 'vote_inputs_version': vote_links.INPUTS_VERSION, 'heading_paragraphs_version': build.dip.HEADING_PARAGRAPHS_VERSION, 'cut_rule_version': protocol_cut.CUT_RULE_VERSION, 'protocol_cut': None},
             # pregate-literal: HEADING_PARAGRAPHS_VERSION=1 the 1 is the TOP's index; the version comes from the constant
             'agenda_items':[{'index':1,'heading':'Debatte','xml_speakers':[  # pregate-literal: INPUTS_VERSION=1 the 1 is the TOP's index; the version comes from the constant
                 {'rede_id':f'{pid}-r{index}', 'speaker':{'display_name':name,'xml_redner_id':str(index+1),'fraktion':'SPD'},
@@ -549,7 +549,7 @@ class SourceIdNormalisationTests(unittest.TestCase):
         conn.execute('PRAGMA foreign_keys = ON'); store.initialize(conn)
         for pid, person_id in (('a', 7), ('b', '7')):
             r = {'protocol': {'id': pid, 'dokumentnummer': {'a': '21/1', 'b': '21/2'}[pid], 'datum': '2026-06-10'},  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
-                 'validation_summary': {'speech_kinds_version': speech_kinds.VERSION, 'vote_inputs_version': vote_links.INPUTS_VERSION, 'heading_paragraphs_version': build.dip.HEADING_PARAGRAPHS_VERSION, 'cut_rule_version': protocol_cut.CUT_RULE_VERSION, 'protocol_cut': None}, 'agenda_items': [],
+                 'xml_reactions': _support.NO_REACTIONS, 'validation_summary': {'speech_kinds_version': speech_kinds.VERSION, 'vote_inputs_version': vote_links.INPUTS_VERSION, 'heading_paragraphs_version': build.dip.HEADING_PARAGRAPHS_VERSION, 'cut_rule_version': protocol_cut.CUT_RULE_VERSION, 'protocol_cut': None}, 'agenda_items': [],
                  'sampled_people': [{'id': person_id, 'titel': 'Ada Example', 'fraktion': 'SPD'}]}
             store.persist_report(conn, r)
         self.assertEqual([tuple(r) for r in conn.execute('SELECT identity_key, dip_person_id FROM mps')], [('dip:7', '7')])

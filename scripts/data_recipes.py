@@ -1364,6 +1364,70 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "dann die jüngste Woche zuerst."
         ),
     },
+    {
+        "id": "r21-reaktionen",
+        "title": "Wie oft vermerkt das Protokoll Beifall, Lachen und Zurufe einer Fraktion oder Gruppe?",
+        "excerpt": 8,
+        "sql": (
+            "WITH sitzung AS (\n"
+            "  SELECT p.id, " + wahlperiode_sql("p") + " AS wahlperiode, p.date FROM protocols p\n"
+            "  WHERE p.id IN (SELECT protocol_id FROM reaction_notes)\n"
+            "),\n"
+            "sitze AS (\n"
+            "  SELECT si.id, si.wahlperiode, pa.name AS fraktion, ps.seats\n"
+            "  FROM sitzung si\n"
+            "  JOIN party_seats ps ON ps.wahlperiode = si.wahlperiode AND ps.valid_from <= si.date\n"
+            "                     AND (ps.valid_until IS NULL OR si.date < ps.valid_until)\n"
+            "  JOIN parties pa ON pa.id = ps.party_id\n"
+            "  WHERE pa.name <> 'fraktionslos'\n"
+            "),\n"
+            "vermerk AS (\n"
+            "  SELECT protocol_id, side,\n"
+            "         SUM(CASE WHEN kind = 'beifall' THEN notes ELSE 0 END) AS beifall,\n"
+            "         SUM(CASE WHEN kind = 'heiterkeit' THEN notes ELSE 0 END) AS heiterkeit,\n"
+            "         SUM(CASE WHEN kind = 'lachen' THEN notes ELSE 0 END) AS lachen,\n"
+            "         SUM(CASE WHEN kind = 'widerspruch' THEN notes ELSE 0 END) AS widerspruch,\n"
+            "         SUM(CASE WHEN kind IN ('zuruf_mit_worten', 'zuruf_ohne_worte', 'zuruf_an_andere') THEN notes ELSE 0 END) AS zurufe\n"
+            "  FROM reactions GROUP BY protocol_id, side\n"
+            ")\n"
+            "SELECT s.wahlperiode, s.fraktion, COUNT(*) AS sitzungen,\n"
+            "       COALESCE(SUM(v.beifall), 0) AS beifall, COALESCE(SUM(v.heiterkeit), 0) AS heiterkeit,\n"
+            "       COALESCE(SUM(v.lachen), 0) AS lachen, COALESCE(SUM(v.widerspruch), 0) AS widerspruch,\n"
+            "       COALESCE(SUM(v.zurufe), 0) AS zurufe,\n"
+            "       ROUND(1.0 * COALESCE(SUM(v.zurufe), 0) / COUNT(*), 1) AS zurufe_je_sitzung,\n"
+            "       ROUND(100.0 * COALESCE(SUM(v.zurufe), 0) / SUM(s.seats), 1) AS zurufe_je_sitzung_und_100_sitze\n"
+            "FROM sitze s\n"
+            "LEFT JOIN vermerk v ON v.protocol_id = s.id AND v.side = s.fraktion\n"
+            "GROUP BY s.wahlperiode, s.fraktion\n"
+            "ORDER BY s.wahlperiode DESC, zurufe DESC, s.fraktion;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": "Wahlperiode der Sitzungen: Präfix der Protokollnummer (protocols.document_number) als Zahl.", "align": "num"},
+            {"name": "fraktion", "meaning": "Fraktion oder Gruppe, der das Protokoll die Reaktion zuschreibt (reactions.side).", "align": "text"},
+            {"name": "sitzungen", "meaning": "Anzahl der Sitzungen mit Vermerken, an deren Tag die Fraktion oder Gruppe Sitze hatte.", "align": "num"},
+            {"name": "beifall", "meaning": "Anzahl der Vermerke über Beifall, die sie nennen.", "align": "num"},
+            {"name": "heiterkeit", "meaning": "Anzahl der Vermerke über Heiterkeit, die sie nennen.", "align": "num"},
+            {"name": "lachen", "meaning": "Anzahl der Vermerke über Lachen, die sie nennen.", "align": "num"},
+            {"name": "widerspruch", "meaning": "Anzahl der Vermerke über Widerspruch, die sie nennen.", "align": "num"},
+            {"name": "zurufe", "meaning": "Anzahl der Vermerke über Zurufe, die sie nennen: mit und ohne gedruckten Wortlaut und an andere als die redende Person.", "align": "num"},
+            {"name": "zurufe_je_sitzung", "meaning": "zurufe geteilt durch sitzungen, eine Nachkommastelle.", "align": "num"},
+            {"name": "zurufe_je_sitzung_und_100_sitze", "meaning": "zurufe geteilt durch die Summe ihrer Sitze an den Tagen dieser Sitzungen (party_seats), mal 100, eine Nachkommastelle.", "align": "num"},
+        ),
+        "depends_on": None,
+        "caveat": (
+            "Gezählt sind Vermerke des Stenografischen Dienstes, nicht Personen: „Beifall bei der SPD“ ist ein Vermerk, ob zehn oder hundert klatschten. "
+            "Ein Vermerk, der mehrere Fraktionen nennt, zählt bei jeder; die Zeilen lassen sich deshalb nicht addieren. Beifall ist nicht durch die Sitze "
+            "geteilt, weil ein Vermerk für die ganze Fraktion steht. Die Zahlen sagen nicht, wem der Beifall oder der Zuruf galt. Endet eine Protokolldatei vor dem Ende ihrer Sitzung, fehlen die Vermerke danach. Ob der Stenografische "
+            "Dienst über die Jahre gleich vermerkt, ist nicht geprüft; Vergleiche zwischen Wahlperioden sind deshalb unsicher."
+        ),
+        "cut_caveat": True,
+        "method": (
+            "Grundlage sind die Vermerke in Klammern in den Protokolldateien. Nicht gezählt sind Vermerke, die die Auswertung nicht versteht, und die in "
+            "zurückgehaltenen Reden; reaction_notes sagt, wie viele das je Sitzung sind. Seiten ohne Fraktion oder Gruppe fehlen hier. Die Sitze eines "
+            "Tages sind die party_seats-Zeilen derselben Wahlperiode, die ihn abdecken; eine Sitzung ohne Vermerk der Fraktion zählt im Nenner mit. "
+            "Reihenfolge: Wahlperiode absteigend, dann Zurufe absteigend, dann Name."
+        ),
+    },
 )
 RECIPES_BY_ID = {recipe["id"]: recipe for recipe in RECIPES}
 
@@ -1395,7 +1459,7 @@ def recipe_caveat(recipe: Mapping[str, Any], source: Mapping[str, Any] | None,
     return " ".join(part for part in (caveat, seats) if part)
 
 
-_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn")
+_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn", "zwanzig")
 
 
 def recipe_count_word() -> str:

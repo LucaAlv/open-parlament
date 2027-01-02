@@ -2088,7 +2088,7 @@ class SittingWeekComparisonTests(unittest.TestCase):
                 "protocol": {"id": f"pp-{slug}", "datum": datum, "dokumentnummer": document_number, "titel": "T",
                              "reviewed_digest": _support.reviewed_units.sitting_digest(document_number)},
                 "agenda_items": items,
-                "validation_summary": {"speech_kinds_version": speech_kinds.VERSION, "vote_inputs_version": vote_links.INPUTS_VERSION, "heading_paragraphs_version": build_site.dip.HEADING_PARAGRAPHS_VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None},
+                "xml_reactions": _support.NO_REACTIONS, "validation_summary": {"speech_kinds_version": speech_kinds.VERSION, "vote_inputs_version": vote_links.INPUTS_VERSION, "heading_paragraphs_version": build_site.dip.HEADING_PARAGRAPHS_VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None},
             },
             "page_path": Path(f"plenarprotokoll-{slug}.html"),
             "report_path": Path(f"plenarprotokoll-{slug}.json"),
