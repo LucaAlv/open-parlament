@@ -1355,6 +1355,9 @@ class CompareStoreValuesTests(unittest.TestCase):
         with self.subTest("the other way round"):
             _code, out, _ = run(new, old)
             self.assertEqual(line_of(out, "v1:", "votes [shared]"), "v1: 0 added, 1 gone")
+        with self.subTest("its first item counts too, although the old store names no sitting for the vote"):
+            _code, out, _ = run(self.edited(old, "unlinked", "DELETE FROM agenda_item_votes WHERE vote_id = 'v1'"), old)
+            self.assertEqual(line_of(out, "v1:", "votes [shared]"), "v1: 1 added, 0 gone")
         with self.subTest("a store without the links says nothing about them"):
             _code, out, err = run(self.edited(old, "older", "DROP TABLE agenda_item_votes"), new, "--cohort", "all")
             self.assertEqual(line_of(out, "votes", "votes [all]"), "votes 2 -> 2 =", err)

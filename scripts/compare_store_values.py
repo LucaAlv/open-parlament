@@ -1076,7 +1076,9 @@ def _vote_rows(report: Report, old: Measured, new: Measured, scope: set[str] | N
     report.row("newest vote date", old_max, new_max)
     if old.vote_items is None or new.vote_items is None:
         return
-    shared = {vote_id for number, _date, vote_id in old.votes or [] if _in(scope, number)} & new.vote_items.keys()
+    # Either store can name the sitting: a vote without a Tagesordnungspunkt has none.
+    in_scope = {vote_id for number, _date, vote_id in [*(old.votes or []), *(new.votes or [])] if _in(scope, number)}
+    shared = in_scope & old.vote_items.keys() & new.vote_items.keys()
     moved = sorted(vote_id for vote_id in shared if old.vote_items[vote_id] != new.vote_items[vote_id])
     report.line(f"votes at another Tagesordnungspunkt or at one more or fewer: {len(moved)}")
     for vote_id in moved[:LIST_LIMIT]:
