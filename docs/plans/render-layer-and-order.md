@@ -224,7 +224,7 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 **Steps 6 and 7, moves, measured 2026-12-25.** The Dossier is `scripts/render/pages/dossier.py` (39 names out of `render_html.py`), the Wochenübersicht `scripts/render/pages/puls.py` (28 out of `build_site.py`). Both print the old look and stand in `NOT_RESTYLED`.
 - **Check.** An AST comparison finds every moved body unchanged except one docstring and one call that names its module now (`render_html.render_legal_links`). The full site (11,320 files) is identical after each move apart from build stamps: input hash, export time, commit.
 - **Beside the pages.** `scripts/render_dossier.py` renders one report JSON, which `render_html.py` did as a script. `resolve_today`, `entry_protocol` and `dossier_href` are in `render/common.py`. `render_html.py` keeps the figures of the week, the helpers that several pages share, and five chart helpers that only `puls.py` calls.
-- **The build clock moved along.** L2 has `STALE_AFTER_WEEKS`, "Woche läuft" and "Auswertung vom" deleted, not moved. Deleting them changes the page, which a move may not, so the restyle of step 7 does it.
+- **The build clock moved along.** L2 has `STALE_AFTER_WEEKS`, "Woche läuft" and "Auswertung vom" deleted, not moved. Deleting them changes the page, which a move may not, so the restyle of step 7 does it. Done on 2027-01-02 with its first part, the words (`docs/plans/aktuell-restyle.md`).
 
 **Answer (owner, 2026-11-10):** the delegation quoted under L1. The review agreed with changes, all applied above: the package name, the Stand line source, legacy helper markup, the pilot's scope, and the fixture, asset and font points.
 
