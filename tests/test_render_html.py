@@ -64,6 +64,18 @@ class DossierLayoutTests(unittest.TestCase):
         self.assertEqual(papers.links(), ["https://www.bundestag.de/20-123.pdf", "https://www.bundestag.de/20-456.pdf"])
         self.assertIn("Zusammengestellt aus dem Protokoll und aus DIP.", item.text())
 
+    # Value: protects=the line under the Drucksachen names only a source that gave one of them; fails_when=it credits DIP with a list the
+    #   Protokoll alone gives (1,546 items of the store), or the other way round (300); why_new=Codex on the restyle; seam=dossier.page
+    def test_the_line_under_the_drucksachen_names_only_the_sources_that_gave_one(self) -> None:
+        for emptied, said in (("DIP", "Zusammengestellt aus dem Protokoll."), ("Protokoll", "Zusammengestellt aus DIP.")):
+            with self.subTest(nothing_from=emptied):
+                report = copy.deepcopy(self.report)
+                first = report["agenda_items"][0]
+                (first["api"] if emptied == "DIP" else first)["linked_drucksachen" if emptied == "DIP" else "xml_drucksachen"] = []
+                item = self._item(store_fixture.dossier(report))
+                self.assertEqual(len(item.select(".papers")), 1)
+                self.assertEqual([note.text() for note in item.select("p.note") if "Zusammengestellt" in note.text()], [said])
+
     def test_an_item_without_drucksachen_names_none(self) -> None:
         report = copy.deepcopy(self.report)
         report["agenda_items"][0]["xml_drucksachen"] = []

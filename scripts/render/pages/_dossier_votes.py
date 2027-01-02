@@ -256,7 +256,8 @@ def _refiled(name: str, counts: Counts, moved: list[Mapping[str, Any]]) -> Html 
     printed = Counts(**{kind: count - sum(member["vote"] == kind for member in came) + sum(member["vote"] == kind for member in left)
                         for kind, count in counts._asdict().items()})
     who = "; ".join([f"{member['name']} (dort {member['listed_faction']})" for member in came] + [f"ohne {member['name']} (hier {member['faction']})" for member in left])
-    return _NOTE.render(text=f"Nach den MdB-Stammdaten gezählt: {who}. Auf der Bundestag-Seite stehen {counts_text(printed)}.")
+    there = f"Auf der Bundestag-Seite stehen {counts_text(printed)}" if any(printed) else f"Die Bundestag-Seite führt niemanden unter „{name}“"
+    return _NOTE.render(text=f"Nach den MdB-Stammdaten gezählt: {who}. {there}.")
 
 
 def _departed_note(vote: Mapping[str, Any], departed: Mapping[str, Any]) -> Html | str:
