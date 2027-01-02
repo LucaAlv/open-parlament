@@ -37,6 +37,11 @@ def fraktion(ins_lang: str, von: str, bis: str | None = None, art: str = "Frakti
     return {"INSART_LANG": art, "INS_LANG": ins_lang, "MDBINS_VON": von, "MDBINS_BIS": bis}
 
 
+def period(wp: str, von: str, bis: str | None, *institutionen: dict, **mandat: str) -> dict:
+    empty = dict.fromkeys(("WKR_NUMMER", "WKR_NAME", "WKR_LAND", "LISTE", "MANDATSART"))
+    return {"WP": wp, "MDBWP_VON": von, "MDBWP_BIS": bis, **empty, **mandat, "INSTITUTIONEN": list(institutionen)}
+
+
 class ReadZipTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -51,9 +56,9 @@ class ReadZipTests(unittest.TestCase):
         return path
 
     # Value: protects=the reader turns the Bundestag's zip into the MDB records the derivation reads,
-    #   keeping only ids, names, Mandate and memberships (no biography), skipping the __MACOSX fork,
-    #   and stamps the Stand from VERSION and the file's sha256; fails_when=a field derive needs is
-    #   dropped or renamed, BIOGRAFISCHE_ANGABEN leaks into the records, the resource fork is read as the
+    #   keeping of BIOGRAFISCHE_ANGABEN birth date, gender and profession alone (never religion, family or
+    #   vita), skipping the __MACOSX fork, and stamps the Stand from VERSION and the file's sha256;
+    #   fails_when=a field derive needs is dropped or renamed, another one is read, the resource fork is read as the
     #   XML, or the Stand is the fetch time; why_new=C1 step 4; seam=stammdaten.read_zip
     def test_the_zip_becomes_records_with_the_stand_and_sha256(self) -> None:
         path = self.zip({"__MACOSX/._MDB_STAMMDATEN.XML": b"\x00\x05\x16\x07 not xml",
@@ -64,23 +69,26 @@ class ReadZipTests(unittest.TestCase):
         self.assertEqual(result.records, [
             {"ID": "11009901",
              "NAMEN": [name("Beispiel", "Anna", "22.10.2013"), name("Muster", "Anna", "01.07.2022")],
+             "BIOGRAFISCHE_ANGABEN": {"GESCHLECHT": "weiblich", "GEBURTSDATUM": "01.01.1970", "BERUF": "Beispielberuf"},
              "WAHLPERIODEN": [
-                 {"WP": "17", "MDBWP_VON": "27.10.2009", "MDBWP_BIS": "22.10.2013", "INSTITUTIONEN": [fraktion(SPD, "27.10.2009")]},
-                 {"WP": "20", "MDBWP_VON": "26.10.2021", "MDBWP_BIS": "25.03.2025",
-                  "INSTITUTIONEN": [fraktion(SPD, "26.10.2021"), fraktion(SPD, "26.10.2021")]},
+                 period("17", "27.10.2009", "22.10.2013", fraktion(SPD, "27.10.2009"), LISTE="NW", MANDATSART="Landesliste"),
+                 period("20", "26.10.2021", "25.03.2025", fraktion(SPD, "26.10.2021"), fraktion(SPD, "26.10.2021"),
+                        LISTE="NW", MANDATSART="Landesliste"),
              ]},
             {"ID": "11009902",
              "NAMEN": [name("Wechsel", "Bernd", "25.03.2025", ortszusatz="(Musterhausen)", adel="Freiherr", praefix="von")],
+             "BIOGRAFISCHE_ANGABEN": {"GESCHLECHT": "männlich", "GEBURTSDATUM": "02.02.1980", "BERUF": None},
              "WAHLPERIODEN": [
-                 {"WP": "21", "MDBWP_VON": "25.03.2025", "MDBWP_BIS": None, "INSTITUTIONEN": [
-                     fraktion("Fraktion Alternative für Deutschland", "25.03.2025", "10.11.2025"),
-                     fraktion("Fraktionslos", "10.11.2025"),
-                     fraktion("Ausschuss für Beispiele", "01.06.2025", art="Ausschuss"),
-                 ]},
+                 period("21", "25.03.2025", None,
+                        fraktion("Fraktion Alternative für Deutschland", "25.03.2025", "10.11.2025"),
+                        fraktion("Fraktionslos", "10.11.2025"),
+                        fraktion("Ausschuss für Beispiele", "01.06.2025", art="Ausschuss"),
+                        WKR_NUMMER="999", WKR_NAME="Musterkreis", WKR_LAND="SH", MANDATSART="Direktwahl"),
              ]},
             {"ID": "11009903",
              "NAMEN": [name("Ohneamt", "Clara", "25.03.2025")],
-             "WAHLPERIODEN": [{"WP": "21", "MDBWP_VON": "25.03.2025", "MDBWP_BIS": None, "INSTITUTIONEN": []}]},
+             "BIOGRAFISCHE_ANGABEN": {"GESCHLECHT": None, "GEBURTSDATUM": None, "BERUF": None},
+             "WAHLPERIODEN": [period("21", "25.03.2025", None, LISTE="BE", MANDATSART="Landesliste")]},
         ])
 
     # Value: protects=the records go through the derivation as the step-2 rules expect: the function
@@ -247,21 +255,23 @@ class ReadZipTests(unittest.TestCase):
 CDU_CSU = "Fraktion der Christlich Demokratischen Union/Christlich - Sozialen Union"
 
 
-def whole_bundestag_zip(path: Path, version: int = 1777449783, art: str = "Fraktion/Gruppe", prolog: str = "") -> bytes:
+def whole_bundestag_zip(path: Path, version: int = 1777449783, art: str = "Fraktion/Gruppe", prolog: str = "",
+                        edit: tuple[str, str] = ("", "")) -> bytes:
     """A zip the size check accepts: a WP 21 Bundestag of 630 CDU/CSU MdBs
     from the constituent day, in the file's element names. ``art`` is the
     ``INSART_LANG`` label of their membership, ``prolog`` what precedes the
-    root element."""
+    root element, ``edit`` a text and what stands in its place."""
     mdbs = "".join(
         f"<MDB><ID>110{index:05d}</ID><NAMEN><NAME><NACHNAME>Muster{index}</NACHNAME><VORNAME>Max</VORNAME>"
-        f"<HISTORIE_VON>25.03.2025</HISTORIE_VON></NAME></NAMEN><WAHLPERIODEN><WAHLPERIODE><WP>21</WP>"
-        f"<MDBWP_VON>25.03.2025</MDBWP_VON><MDBWP_BIS/><INSTITUTIONEN><INSTITUTION><INSART_LANG>{art}</INSART_LANG>"
+        f"<HISTORIE_VON>25.03.2025</HISTORIE_VON></NAME></NAMEN><BIOGRAFISCHE_ANGABEN><GEBURTSDATUM>01.02.1970</GEBURTSDATUM>"
+        f"<GESCHLECHT>weiblich</GESCHLECHT><BERUF>Ärztin</BERUF></BIOGRAFISCHE_ANGABEN><WAHLPERIODEN><WAHLPERIODE><WP>21</WP>"
+        f"<MDBWP_VON>25.03.2025</MDBWP_VON><MDBWP_BIS/><LISTE>NW</LISTE><MANDATSART>Landesliste</MANDATSART><INSTITUTIONEN><INSTITUTION><INSART_LANG>{art}</INSART_LANG>"
         f"<INS_LANG>{CDU_CSU}</INS_LANG><MDBINS_VON>25.03.2025</MDBINS_VON><MDBINS_BIS/></INSTITUTION></INSTITUTIONEN>"
         f"</WAHLPERIODE></WAHLPERIODEN></MDB>"
         for index in range(630)
     )
     with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr("MDB_STAMMDATEN.XML", f"{prolog}<DOCUMENT><VERSION>{version}</VERSION>{mdbs}</DOCUMENT>")
+        archive.writestr("MDB_STAMMDATEN.XML", f"{prolog}<DOCUMENT><VERSION>{version}</VERSION>{mdbs.replace(*edit)}</DOCUMENT>")
     return path.read_bytes()
 
 
@@ -619,12 +629,31 @@ class RefreshTests(unittest.TestCase):
         self.seed(self.good)
         renamed = whole_bundestag_zip(self.tmp / "renamed.zip", version=1780000000, art="Fraktion")
         err = self.refresh((renamed, '"r"'))
-        self.assertIn("warning: [stammdaten] the downloaded file fails the seat checks", err)
+        self.assertIn("warning: [stammdaten] the downloaded file fails the checks", err)
         self.assertIn("WP 21: every Mandat is fraktionslos", err)
         self.assertIn("keeping the cached file (Stand 29.04.2026)", err)
         self.assertEqual(self.cache.read_bytes(), self.good)
         self.assertEqual(json.loads(stammdaten.etag_path(self.database).read_text())["etag"], '"old"')
         self.assertEqual(self.leftovers(), [])
+
+    # Value: protects=a download whose seats are right and whose background fields are not (an unknown word, an element that was
+    #   renamed and so reads empty for everyone) is refused and the cached file kept; fails_when=refresh checks the seats alone, so
+    #   the file is cached and every later rebuild stops, or NULL for everyone replaces what the store knew;
+    #   why_new=docs/plans/mdb-background.md; seam=stammdaten.refresh
+    def test_a_download_with_broken_background_fields_keeps_the_previous_file(self) -> None:
+        for label, edit, cause in (
+            ("unknown gender", ("weiblich", "w"), "GESCHLECHT 'w'"),
+            ("unknown kind of Mandat", (">Landesliste<", ">Liste<"), "MANDATSART 'Liste'"),
+            ("gender renamed", ("GESCHLECHT", "SEX"), "no MdB has a GESCHLECHT"),
+            ("birth date renamed", ("GEBURTSDATUM", "GEBOREN"), "no MdB has a GEBURTSDATUM"),
+            ("profession renamed", ("BERUF", "TAETIGKEIT"), "no MdB has a BERUF"),
+        ):
+            with self.subTest(label):
+                self.seed(self.good)
+                err = self.refresh((whole_bundestag_zip(self.tmp / "broken.zip", version=1780000000, edit=edit), '"b"'))
+                self.assertIn("warning: [stammdaten] the downloaded file fails the checks", err)
+                self.assertIn(cause, err)
+                self.assertEqual(self.cache.read_bytes(), self.good)
 
     # Value: protects=with a cached zip that read_zip rejects, a failed fetch, an invalid download or a failed
     #   cache write says that the cached file is unreadable, names it with the cause, and says the next rebuild

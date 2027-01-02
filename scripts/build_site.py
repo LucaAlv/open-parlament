@@ -2302,22 +2302,23 @@ def refile_entries_from(entries: list[dict[str, Any]], cached: stammdaten.Stammd
 
 
 def rebuild_seat_counts(store: sqlite3.Connection, cached: stammdaten.Stammdaten | None) -> None:
-    """Derive ``mdb_zugehoerigkeiten`` and ``party_seats`` from the MdB-Stammdaten
-    ``cached`` (read once per rebuild) into the staged store (C1). With no file
-    the tables stay empty and a warning says so; a file that breaks an interval
-    or size rule raises DatabaseRebuildError, so nothing is swapped in."""
+    """Derive ``mdb_zugehoerigkeiten``, ``party_seats``, ``mdb_angaben`` and
+    ``mdb_mandate`` from the MdB-Stammdaten ``cached`` (read once per rebuild) into
+    the staged store (C1). With no file the tables stay empty and a warning says so;
+    a file that breaks a rule (``stammdaten.store_rows``) raises
+    DatabaseRebuildError, so nothing is swapped in."""
     if cached is None:
         print("warning: [stammdaten] keine Sitzzahlen (MdB-Stammdaten nicht geladen): "
-              "mdb_zugehoerigkeiten and party_seats stay empty and every Stimme counts for the group its roll-call page lists; "
+              "mdb_zugehoerigkeiten, party_seats, mdb_angaben and mdb_mandate stay empty and every Stimme counts for the group its roll-call page lists; "
               "fetch them with --enrich mdb-stammdaten", file=sys.stderr)
         return
     try:
-        zugehoerigkeiten, seats = stammdaten.seat_rows(cached.records, since_wahlperiode=V1_FIRST_WAHLPERIODE)
+        rows = stammdaten.store_rows(cached.records, since_wahlperiode=V1_FIRST_WAHLPERIODE)
     except derive.StammdatenError as exc:
-        raise DatabaseRebuildError(f"The MdB-Stammdaten break a seat rule: {exc}") from exc
+        raise DatabaseRebuildError(f"The MdB-Stammdaten break a rule: {exc}") from exc
     with store:
-        pulse_store.persist_seat_counts(store, zugehoerigkeiten, seats, stand=cached.stand, sha256=cached.sha256,
-                                        now=pulse_store.utc_now())
+        pulse_store.persist_seat_counts(store, rows.zugehoerigkeiten, rows.seats, angaben=rows.angaben, mandate=rows.mandate,
+                                        stand=cached.stand, sha256=cached.sha256, now=pulse_store.utc_now())
 
 
 #: A staged copy is mkstemp's ``<store>.<random>.tmp`` (the random part never

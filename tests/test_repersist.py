@@ -52,8 +52,9 @@ def stammdaten_mdb(mdb_id: str, first: str, last: str, *memberships: tuple[str, 
     return {
         "ID": mdb_id,
         "NAMEN": [{"VORNAME": first, "NACHNAME": last, "HISTORIE_VON": "25.03.2025"}],
+        "BIOGRAFISCHE_ANGABEN": {"GESCHLECHT": "weiblich", "GEBURTSDATUM": "01.02.1970", "BERUF": "Ärztin"},
         "WAHLPERIODEN": [{
-            "WP": "21", "MDBWP_VON": "25.03.2025", "MDBWP_BIS": None,
+            "WP": "21", "MDBWP_VON": "25.03.2025", "MDBWP_BIS": None, "MANDATSART": "Landesliste", "LISTE": "NW",
             "INSTITUTIONEN": [
                 {"INSART_LANG": "Fraktion/Gruppe", "INS_LANG": name, "MDBINS_VON": von, "MDBINS_BIS": bis}
                 for name, von, bis in memberships
@@ -1276,6 +1277,7 @@ class RepersistTests(unittest.TestCase):
             self.repersist()
         self.assertEqual(self.count("mdb_zugehoerigkeiten"), 0)
         self.assertEqual(self.count("party_seats"), 0)
+        self.assertEqual((self.count("mdb_angaben"), self.count("mdb_mandate")), (0, 0))
         self.assertIn("warning: [stammdaten] keine Sitzzahlen (MdB-Stammdaten nicht geladen)", err.getvalue())
 
     def seat_rows(self) -> tuple[list[tuple], list[tuple]]:
@@ -1367,6 +1369,32 @@ class RepersistTests(unittest.TestCase):
                 self.repersist()
         self.assertEqual(before, sha(self.database))
 
+    # Value: protects=the rebuild stores who the MdBs are and how each Mandat was won beside the seats, from the same file, and a file
+    #   whose background fields break a rule stops it with the previous store byte for byte; fails_when=the hook drops the two
+    #   tables, or checks the seats alone and dies on the table's CHECK; why_new=schema 28; seam=repersist_cached_reports with
+    #   read_cached_stammdaten patched
+    def test_the_rebuild_stores_the_background_of_the_mdbs_or_stops(self) -> None:
+        records = stammdaten_wp21()
+        records[0]["WAHLPERIODEN"][0].update(MANDATSART="Direktwahl", WKR_NUMMER="86", WKR_NAME="Aachen I", WKR_LAND="NW", LISTE=None)
+        with mock.patch.object(build, "read_cached_stammdaten", return_value=cached(records)):
+            self.repersist()
+        self.assertEqual((self.count("mdb_angaben"), self.count("mdb_mandate")), (630, 630))
+        conn = sqlite3.connect(self.database)
+        try:
+            self.assertEqual(conn.execute("SELECT * FROM mdb_angaben WHERE mdb_id = '11000000'").fetchall(), [("11000000", 1970, "weiblich", "Ärztin")])
+            self.assertEqual(conn.execute("SELECT * FROM mdb_mandate WHERE mdb_id IN ('11000000', '11000001') ORDER BY mdb_id").fetchall(), [
+                ("11000000", 21, "Direktwahl", 86, "Aachen I", "NW", None),  # pregate-literal: SCHEMA_VERSION=21 the 21st Wahlperiode, not the schema
+                ("11000001", 21, "Landesliste", None, None, None, "NW"),  # pregate-literal: SCHEMA_VERSION=21 the 21st Wahlperiode, not the schema
+            ])
+        finally:
+            conn.close()
+        before = sha(self.database)
+        records[1]["WAHLPERIODEN"][0]["LISTE"] = None
+        with mock.patch.object(build, "read_cached_stammdaten", return_value=cached(records)), \
+                self.assertRaisesRegex(build.DatabaseRebuildError, "MdB 11000001, WP 21: a Landesliste without a LISTE"):
+            self.repersist()
+        self.assertEqual(before, sha(self.database))
+
     # Value: protects=Stammdaten with no Mandat from WP 18 on (an empty file, or only older WPs) stop the
     #   rebuild instead of leaving both seat tables empty with no warning; fails_when=the hook accepts
     #   an empty derivation, which check_seat_totals passes because it checks only the WPs present;
@@ -1437,7 +1465,7 @@ class RepersistTests(unittest.TestCase):
         self.assertTrue(rebuilt.replaced)
         conn = sqlite3.connect(self.database)
         try:
-            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 27)
+            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 28)
             self.assertGreater(conn.execute("SELECT COUNT(*) FROM vote_fractions").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM vote_fractions WHERE rank < 1").fetchone()[0], 0)
         finally:

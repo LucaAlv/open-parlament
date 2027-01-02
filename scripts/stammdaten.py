@@ -3,9 +3,9 @@ is read into the records ``derive.mdb_zugehoerigkeiten`` takes.
 
 The file's redistribution terms are still open (docs/plans/c1-seat-counts.md,
 D7), so the cache lives in the store's private directory, never in the
-published OUTPUT tree. The reader keeps only what the seat counts need: ids,
-names, Mandate and Fraktion/Gruppe memberships. The biographies in the file
-stay out.
+published OUTPUT tree. The reader keeps ids, names, Mandate and how they were
+won, Fraktion/Gruppe memberships, and of the biographies birth date, gender and
+profession. Religion, family status and the rest never leave the file.
 """
 
 from __future__ import annotations
@@ -81,7 +81,8 @@ _ROOT_START = re.compile(rb"<[A-Za-z_:]")
 
 # The elements each record keeps, by the element that holds them.
 _NAME_FIELDS = ("NACHNAME", "VORNAME", "ORTSZUSATZ", "ADEL", "PRAEFIX", "HISTORIE_VON")
-_WAHLPERIODE_FIELDS = ("WP", "MDBWP_VON", "MDBWP_BIS")
+_BACKGROUND_FIELDS = ("GESCHLECHT", "GEBURTSDATUM", "BERUF")
+_WAHLPERIODE_FIELDS = ("WP", "MDBWP_VON", "MDBWP_BIS", "WKR_NUMMER", "WKR_NAME", "WKR_LAND", "LISTE", "MANDATSART")
 _INSTITUTION_FIELDS = ("INSART_LANG", "INS_LANG", "MDBINS_VON", "MDBINS_BIS")
 
 
@@ -242,6 +243,7 @@ def read_zip_bytes(data: bytes, name: str) -> Stammdaten:
         records.append({
             "ID": mdb_id,
             "NAMEN": [_fields(item, _NAME_FIELDS) for item in _children(mdb, "NAMEN")],
+            "BIOGRAFISCHE_ANGABEN": {name: (mdb.findtext(f"BIOGRAFISCHE_ANGABEN/{name}") or "").strip() or None for name in _BACKGROUND_FIELDS},
             "WAHLPERIODEN": periods,
         })
     return Stammdaten(records=records, stand=stand, sha256=hashlib.sha256(data).hexdigest())
@@ -249,8 +251,7 @@ def read_zip_bytes(data: bytes, name: str) -> Stammdaten:
 
 def seat_rows(records: list[dict[str, Any]], *, since_wahlperiode: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The ``mdb_zugehoerigkeiten`` and ``party_seats`` rows of ``records``,
-    after the size check: what the rebuild stores and what a fetched file must
-    pass before it replaces the cache. Raises StammdatenError on a broken rule,
+    after the size check. Raises StammdatenError on a broken rule,
     on records with no Mandat from ``since_wahlperiode`` on, which the size
     check, checking only the Wahlperioden present, would let through empty,
     and on rows the store's tables would refuse (``persist_seat_counts``: a
@@ -293,6 +294,30 @@ def seat_rows(records: list[dict[str, Any]], *, since_wahlperiode: int) -> tuple
     if not seats:
         raise StammdatenError(f"no Mandat from Wahlperiode {since_wahlperiode} on")
     return zugehoerigkeiten, seats
+
+
+@dataclass(frozen=True)
+class StoreRows:
+    """The rows one file gives the store's four tables (``persist_store.persist_seat_counts``)."""
+
+    zugehoerigkeiten: list[dict[str, Any]]
+    seats: list[dict[str, Any]]
+    angaben: list[dict[str, Any]]
+    mandate: list[dict[str, Any]]
+
+
+def store_rows(records: list[dict[str, Any]], *, since_wahlperiode: int) -> StoreRows:
+    """Every row the store keeps of ``records``, checked: the one function both
+    the fetch and the rebuild ask, so no file is cached that a later rebuild
+    refuses. Raises StammdatenError as ``seat_rows``, ``derive.mdb_angaben`` and
+    ``derive.mdb_mandate`` do, and where no MdB has a gender, a birth date or a
+    profession: a renamed element reads as empty for everyone."""
+    zugehoerigkeiten, seats = seat_rows(records, since_wahlperiode=since_wahlperiode)
+    angaben = derive.mdb_angaben(records, since_wahlperiode=since_wahlperiode)
+    for field, column in (("GESCHLECHT", "gender"), ("GEBURTSDATUM", "birth_year"), ("BERUF", "profession")):
+        if all(row[column] is None for row in angaben):
+            raise StammdatenError(f"no MdB has a {field}; the file's labels may have changed")
+    return StoreRows(zugehoerigkeiten, seats, angaben, derive.mdb_mandate(records, since_wahlperiode=since_wahlperiode))
 
 
 #: The causes a disagreeing roll-call is filed under, in the order they are
@@ -582,7 +607,7 @@ def keep_newest(database_path: Path) -> bool:
 def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
     """``--enrich mdb-stammdaten``: fetch the file into the store's cache when
     it changed. A download replaces the cache only after it passes the checks
-    the rebuild applies (``read_zip``, ``seat_rows``); a failed fetch or check
+    the rebuild applies (``read_zip``, ``store_rows``); a failed fetch or check
     keeps the previous file and warns, so a Bundestag outage never empties the
     seat tables. A cached zip that can be opened is kept in ``versions_dir`` before
     anything is fetched, or nothing is fetched, as when the cached file is there but cannot be read; a download is kept there too, also one the checks
@@ -648,7 +673,7 @@ def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
     fetched = refused = None
     try:
         fetched = read_zip_bytes(body, "the download")
-        seat_rows(fetched.records, since_wahlperiode=since_wahlperiode)
+        store_rows(fetched.records, since_wahlperiode=since_wahlperiode)
     except StammdatenError as exc:
         refused = exc
     try:
@@ -658,7 +683,7 @@ def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
         # The cached version is kept by now, so this one may replace it; the next refresh archives it from the cache.
         print(f"warning: [stammdaten] the downloaded file could not be archived in {versions_dir(database_path)} ({exc})", file=sys.stderr)
     if refused:
-        print(f"warning: [stammdaten] the downloaded file fails the seat checks ({refused}); {kept}", file=sys.stderr)
+        print(f"warning: [stammdaten] the downloaded file fails the checks ({refused}); {kept}", file=sys.stderr)
         return
     # A CDN serving an older zip under another ETag must not move the seat
     # tables, r2 and the manifest Stand backwards.
