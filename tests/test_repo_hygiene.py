@@ -82,6 +82,8 @@ class RepoHygieneTests(unittest.TestCase):
         expected = set(beifall.values()) | set(zwischenruf.values()) | set(remark.values()) | {"ID214902800"}
         closing_line = {"ID1824502300"}  # a Beitrag that ends with „(Schluss: 14.21 Uhr)“, no reaction
         self.assertEqual(expected | closing_line, named)
+        german = (ROOT / "LICENSE-DATA.de.md").read_text(encoding="utf-8")
+        self.assertEqual(sorted(re.findall(r"\b\d{2}/\d+ ID\d+", text)), sorted(re.findall(r"\b\d{2}/\d+ ID\d+", german)))
         self.assertEqual(22, len(expected) - 1)
         self.assertIn("21/49 ID214902800", paragraph)
         self.assertIn("(Zuruf", paragraph)
@@ -93,7 +95,8 @@ class RepoHygieneTests(unittest.TestCase):
                 meaning = tables[table]["columns"]["text"]["meaning"]
                 self.assertIn("LICENSE-DATA.md", meaning)
         self.assertIn("22 im Stand vom 2027-01-02", tables["speeches"]["columns"]["text"]["meaning"])
-        self.assertIn("„(Beifall …)“", tables["contributions"]["columns"]["text"]["meaning"])
+        for kept in ("„(Beifall …)“", "„(Schluss: … Uhr)“", "die zwei betroffenen Beiträge"):
+            self.assertIn(kept, tables["contributions"]["columns"]["text"]["meaning"])
 
     # Value: protects=the change notice LICENSE-DATA.md points to for the quoted wording says how votes.inversion_excerpt differs from its source (whitespace normalised, cut to 300 characters with an ellipsis); fails_when=the bullet is dropped or stops naming the cut; why_new=Codex review of this branch: the new paragraph pointed to a notice that did not cover the excerpt; seam=LICENSE-DATA.md text; no_claim=that 300 matches clamp_text's callers (scripts/validate_dip_protocol.py)
     def test_license_data_change_notice_covers_the_inversion_excerpt(self) -> None:
