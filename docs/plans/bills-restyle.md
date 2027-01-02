@@ -78,7 +78,7 @@ Check, done on 2027-01-02 over all 2,425 pages: `compare_page_content.py --multi
 
 ## 3. Look (pull request L)
 
-Built on 2027-01-02, branch `claude/bills-restyle`. Compared over all 2,425 pages with those of pull request W: no link to a source, a Dossier or a person is gone. The glossary links went from one per mention to one sentence per page, "Was die Begriffe bedeuten: …". Gone as numbers are only counts of 0 and the running number before a Rede. The folder `bills/` takes 57 MB instead of 123 MB, and the longest page 27,337 px instead of 35,322 at 375 px.
+Built on 2027-01-02, branch `claude/bills-restyle`. Compared over all 2,425 pages with those of pull request W: no link to a source, a Dossier or a person is gone. The glossary links went from one per mention to one sentence per page, "Was die Begriffe bedeuten: …". Gone as numbers are only counts of 0 and the running number before a Rede. The folder `bills/` takes 57 MB instead of 123 MB, and the longest page 29,158 px instead of 35,322 at 375 px.
 
 - `bills.py` is rewritten on the components. `bills/` leaves the old shell, so the stylesheet, `render_bill_script`, `render_bill_help_script` and `render_parliamentary_term` go.
 - The list is one page without paging or sorting: a folded group per year, months inside it, the newest year open. The year stays a select, now with "ohne Datum".

@@ -284,12 +284,13 @@ def _detail(label: str, values: Sequence[str]) -> Html:
 
 
 def _terms(bill: Mapping[str, Any]) -> list[Html]:
-    """The words of this page that Quellen und Methode explains, in page order."""
+    """The words of this page that Quellen und Methode explains, in page order. Its
+    gaps use them too: "Keine namentliche Abstimmung" stands where none is linked."""
     words = [
         *(event["kind"] for event in bill["events"]),
         "Tagesordnungspunkt",
         *(["Fraktion", "Sprechrolle"] if bill["speakers"] else []),
-        *(["Namentliche Abstimmung"] if bill["votes"] or bill["entschliessung_votes"] or bill["other_votes"] else []),
+        "Namentliche Abstimmung",
         *(["Drucksache"] if _drucksachen(bill) else []),
         *(["Plenarprotokoll"] if any(map(_is_protokoll, bill["documents"])) else []),
         *(doc["drucksachetyp"] or "" for doc in _drucksachen(bill)),

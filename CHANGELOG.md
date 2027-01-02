@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 The list of laws and the page of each law have the new design. The list shows every law in one page, grouped by year and month, with the newest year open. The search looks through all years at once. A law's page opens with its last recorded step and the counts that link to each part: debates, speeches, roll-call votes and papers.
 
-No figure moves, and every source a law's page linked is still linked. The pages load faster, because the design is stored once and no longer inside each page: the 2,425 pages take 57 MB instead of 123 MB. The longest one, the budget law for 2023, is almost a quarter shorter on a phone (27,337 instead of 35,322 pixels).
+No figure moves, and every source a law's page linked is still linked. The pages load faster, because the design is stored once and no longer inside each page: the 2,425 pages take 57 MB instead of 123 MB. The longest one, the budget law for 2023, is about a sixth shorter on a phone (29,158 instead of 35,322 pixels).
 
 ### Changed
 
@@ -18,6 +18,8 @@ No figure moves, and every source a law's page linked is still linked. The pages
 - **One sentence links the explanations of the terms.** Before, each term had its own help bubble at every mention.
 - **Each law links its entry in DIP**, the Bundestag's documentation system.
 - **A count of 0 is left out**, since it only said that nothing is recorded.
+- **The search also finds a law by the number of a sitting**, such as 20/51. A year you choose is a step the browser's Back button returns from.
+- **On paper, every folded part is printed.**
 
 ## [0.50.67.0] - 2027-01-02
 

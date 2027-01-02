@@ -1162,7 +1162,7 @@ class PageTests(unittest.TestCase):
         [terms] = [note for note in section_of(Page(bills_page.render_bill_detail(bill)), "verlauf").select("p") if "Was die Begriffe bedeuten" in note.text()]
         # Each explained word stands once, and a word without an explanation does not.
         self.assertEqual([link.text() for link in terms.select("a")],
-                         ["Beschlussempfehlung/Bericht", "1. Beratung", "Tagesordnungspunkt", "Fraktion", "Sprechrolle", "Drucksache", "Gesetzgebung"])
+                         ["Beschlussempfehlung/Bericht", "1. Beratung", "Tagesordnungspunkt", "Fraktion", "Sprechrolle", "Namentliche Abstimmung", "Drucksache", "Gesetzgebung"])
         for href in terms.links():
             self.assertTrue(href.startswith("../sources.html#"), href)
             self.assertIn(href.split("#", 1)[1], source_ids, href)
@@ -1174,7 +1174,7 @@ class PageTests(unittest.TestCase):
         [terms] = [note for note in section_of(Page(bills_page.render_bill_detail(bill)), "verlauf").select("p") if "Was die Begriffe bedeuten" in note.text()]
         # "Tagesordnungspunkt" stands on the page of a law without one, which says so.
         self.assertEqual([link.text() for link in terms.select("a")],
-                         ["1. Beratung", "Tagesordnungspunkt", "Drucksache", "Plenarprotokoll", "Stellungnahme", "Gesetzgebung"])
+                         ["1. Beratung", "Tagesordnungspunkt", "Namentliche Abstimmung", "Drucksache", "Plenarprotokoll", "Stellungnahme", "Gesetzgebung"])
 
     # Value: protects=Bundesrat papers on a bill page are not presented as Bundestag Drucksachen, and the Sprechrolle citation says what it is; fails_when=the (B)/brd check is dropped and a Bundesrat paper is cited as one of the Bundestag, or the sources page calls our own term an official Bundestag explanation; why_new=document labels were tested with Bundestag papers only; seam=none; no_claim=completeness of DIP's (B)//brd/ marking (real data: all 2,047 Bundesrat documents carry it)
     def test_bundesrat_documents_are_not_labelled_as_bundestag_drucksachen(self) -> None:
