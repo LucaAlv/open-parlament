@@ -306,6 +306,24 @@ def wall(
     return sheet if complete else sheet + if_incomplete
 
 
+_NAMES = Template("lists", '<dl class="names" data-component="names">{lists}</dl>')
+
+
+def kind_word(kind: str, *, inverted: bool = False) -> str:
+    """The word of a Stimme, and on an ``inverted`` vote what it meant."""
+    word = KINDS[kind][1]
+    return f"{word} (hier: {_MEANT[kind]})" if inverted and kind in _MEANT else word
+
+
+def names_by_vote(members: Sequence[Member], *, inverted: bool = False) -> Html:
+    """Some members of one group under the Stimme they cast. On an ``inverted``
+    vote the word says what it meant."""
+    return _NAMES.render(lists=join(
+        _KIND_TEXT.render(word=kind_word(kind, inverted=inverted), count=format_int(len(own)),
+                          names=join(_name(member) for member in own))
+        for kind in KINDS if (own := [member for member in members if member.vote == kind])))
+
+
 # ---------------------------------------------------------------------------
 # Verdict
 # ---------------------------------------------------------------------------

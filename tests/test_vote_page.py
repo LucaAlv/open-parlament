@@ -2,12 +2,20 @@
 (docs/plans/vote-pages.md)."""
 from __future__ import annotations
 
+import tempfile
 import unittest
+from collections import Counter
+from pathlib import Path
 from typing import Any
 
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
+import _site_store_fixture
+from _page import Element, Page
 
+import build_site
 import derive
+from render.common import vote_path
+from render.shell import Sitting
 
 RECOMMENDATION = "Beschlussempfehlung des Finanzausschusses (7. Ausschuss) zu dem Antrag der Fraktion Die Linke (Drucksachen 21/2691 und 21/627)"
 
@@ -53,6 +61,161 @@ class VerdictTests(unittest.TestCase):
             with self.subTest(name):
                 verdict = derive.vote_verdict(stored(**changes))
                 self.assertEqual((verdict.words, verdict.case), (words, case))
+
+EXCERPT = "Der Ausschuss empfiehlt in seiner Beschlussempfehlung auf Drucksache 21/2691, den Antrag der Fraktion Die Linke auf Drucksache 21/627 abzulehnen."
+
+
+def members(**groups: str) -> list[dict[str, Any]]:
+    """``SPD="yyn"``: three members of the SPD, two Ja and one Nein."""
+    kinds = {"y": "yes", "n": "no", "a": "abstain", "x": "absent"}
+    names = {"CDU": "CDU/CSU", "Linke": "Die Linke"}
+    return [{"name": f"{group}, {number}", "faction": names.get(group, group), "vote": kinds[letter], "profile_url": None}
+            for group, letters in groups.items() for number, letter in enumerate(letters, 1)]
+
+
+def report_vote(vote_id: str = "990", people: list[dict[str, Any]] | None = None, **changes: Any) -> dict[str, Any]:
+    people = members(SPD="yyyn", CDU="yyyyyx", Linke="nn", fraktionslos="a") if people is None else people
+    total = Counter(person["vote"] for person in people)
+    fractions: dict[str, Counter[str]] = {}
+    for person in people:
+        fractions.setdefault(person["faction"], Counter())[person["vote"]] += 1
+    return {
+        "id": vote_id, "date": "2025-12-19", "topic": "Finanzen", "title": "Ablehnung der Streichung von Erbschaftsteuer-Privi...",
+        "vote_heading": "Ablehnung der Streichung von Erbschaftsteuer-Privilegien", "description": RECOMMENDATION,
+        "detail_url": f"https://www.bundestag.de/parlament/plenum/abstimmung/abstimmung?id={vote_id}",
+        "document_numbers": ["21/2691", "21/627"], "total": {kind: total[kind] for kind in ("yes", "no", "abstain", "absent")},
+        "result_raw": "accepted", "result_source": "dip", "result_scope": "proposition",
+        "inverted": True, "inversion_source": "bundestag-protocol", "inversion_excerpt": EXCERPT, "members": people,
+        "fractions": [{"name": name, "counts": {kind: counts[kind] for kind in ("yes", "no", "abstain", "absent")}, "total": counts.total()}
+                      for name, counts in fractions.items()],
+        **changes,
+    }
+
+
+def entry(*votes: dict[str, Any]) -> dict[str, Any]:
+    return {"page_path": Path("plenarprotokoll-21-50.html"), "report": {
+        "protocol": {"id": "p50", "dokumentnummer": "21/50", "datum": "2025-12-19", "pdf_url": "https://dserver.bundestag.de/btp/21/21050.pdf"},
+        "agenda_items": [{"index": 1, "top_id": "Tagesordnungspunkt 7", "heading": "Erbschaftsteuer", "votes": list(votes), "api": {"linked_drucksachen": [
+            {"dokumentnummer": "21/627", "drucksachetyp": "Antrag", "herausgeber": "BT", "titel": "Privilegien streichen",
+             "urheber": ["Fraktion Die Linke"], "url": "https://dserver.bundestag.de/btd/21/006/2100627.pdf"},
+            {"dokumentnummer": "21/2691", "drucksachetyp": "Beschlussempfehlung und Bericht", "herausgeber": "BT", "titel": "Bericht",
+             "urheber": ["Finanzausschuss"], "url": "https://dserver.bundestag.de/btd/21/026/2102691.pdf"}]}}]}}
+
+
+def written(*votes: dict[str, Any]) -> dict[str, Page]:
+    """File name -> page, as a build writes them for a store holding ``votes``."""
+    with tempfile.TemporaryDirectory() as tmp:
+        output = Path(tmp) / "site"
+        store = _site_store_fixture.build_site_store(output, _site_store_fixture.persistable([entry(*votes)]))
+        _, lookup = _site_store_fixture.store_people(store)
+        build_site.write_vote_pages(output, store, newest=Sitting("21/50", "2025-12-19"), mp_lookup=lookup, bill_slugs=set())
+        return {path.name: Page(path.read_text(encoding="utf-8")) for path in (output / "votes").glob("*.html")}
+
+
+def page(**changes: Any) -> Page:
+    return written(report_vote(**changes))["abstimmung-990.html"]
+
+
+def section(found: Element, anchor: str) -> Element:
+    [only] = found.select(f'[id="{anchor}"]')
+    return only
+
+
+def text(found: Element, selector: str) -> str:
+    return " ".join(element.text() for element in found.select(selector))
+
+
+class AddressTests(unittest.TestCase):
+    # Value: protects=the address readers cite: bundestag.de's own number, and no id that leaves votes/; fails_when=the pattern changes, or two ids share a file; why_new=new address; seam=render.common.vote_path
+    def test_the_address_carries_the_number_of_the_bundestag(self) -> None:
+        self.assertEqual(vote_path("1009"), "votes/abstimmung-1009.html")
+        odd = [vote_path(value) for value in ("../x", "a_b", "a b", "a/b", "ä")]
+        self.assertEqual(len(set(odd)), 5)
+        for path in odd:
+            self.assertRegex(path, r"\Avotes/abstimmung-[A-Za-z0-9_-]+\.html\Z")
+
+
+class PageTests(unittest.TestCase):
+    # Value: protects=the page of an inverted vote: verdict on the Antrag, what a Ja meant, who was for it, the quoted sentence first on the sheet; fails_when=the recommendation's own result is the verdict, or a fraktionslos member reads as a side; why_new=new page; seam=build_site.write_vote_pages
+    def test_an_inverted_vote(self) -> None:
+        found = page()
+        self.assertEqual(text(found, "h1"), "Ablehnung der Streichung von Erbschaftsteuer-Privilegien")
+        self.assertEqual(text(found, ".verdict"), "Antrag abgelehnt")
+        self.assertEqual(text(found, ".what"), RECOMMENDATION)
+        meaning = text(found, ".meaning")
+        self.assertIn("Abgestimmt wurde über die Empfehlung, den Antrag abzulehnen. Ja heißt hier: gegen den Antrag.", meaning)
+        self.assertIn("Mehrheitlich für den Antrag: Die Linke. Mehrheitlich gegen den Antrag: CDU/CSU, SPD.", meaning)
+        self.assertIn("Die Empfehlung wurde angenommen, der Antrag ist damit abgelehnt (laut DIP).", meaning)
+        self.assertEqual([origin.text() for origin in section(found, "stimmen").select(".origin")],
+                         ["Quelle dieses Satzes: Plenarprotokoll 21/50, ohne Seitenangabe", "Quelle: bundestag.de, Abstimmung 990"])
+        self.assertEqual(text(section(found, "stimmen"), "blockquote"), EXCERPT)
+        self.assertIn("Ja (hier: gegen den Antrag)", text(section(found, "stimmen"), ".key"))
+
+    def test_the_wall_lists_the_fraktionen_by_size_with_a_card_per_member(self) -> None:
+        found = page()
+        self.assertEqual([row.text() for row in found.select(".wall-head")], [
+            "CDU/CSU 5 Ja, 0 Nein, 0 Enthaltungen, 1 nicht abgegeben", "SPD 3 Ja, 1 Nein, 0 Enthaltungen, 0 nicht abgegeben",
+            "Die Linke 0 Ja, 2 Nein, 0 Enthaltungen, 0 nicht abgegeben", "fraktionslos 0 Ja, 0 Nein, 1 Enthaltung, 0 nicht abgegeben"])
+        self.assertEqual(sum(len(cards.select("i")) for cards in found.select(".cards")), 13)
+        self.assertEqual(text(found, ".totals"), "8 Ja 3 Nein 1 Enthaltung 1 nicht abgegeben")
+
+    # Value: protects=who departed from their Fraktion, by name, with the Stimme they cast; fails_when=an absent or fraktionslos member is named, or the count and the names differ; why_new=the Dossier panel said it, the page words it anew; seam=build_site.write_vote_pages
+    def test_who_departed_from_their_fraktion(self) -> None:
+        departed = section(page(), "anders-gestimmt").text()
+        self.assertIn("Anders als die Mehrheit der eigenen Fraktion 1 Mitglied stimmte anders", departed)
+        self.assertIn("SPD Mehrheit: Ja (hier: gegen den Antrag) Nein (hier: für den Antrag): 1 SPD, 4", departed)
+        self.assertNotIn("CDU/CSU", departed)
+        nobody = section(page(people=members(SPD="yy", CDU="nx")), "anders-gestimmt").text()
+        self.assertIn("Niemand stimmt anders als die Mehrheit der eigenen Fraktion oder Gruppe", nobody)
+
+    def test_the_papers(self) -> None:
+        found = page()
+        papers = section(found, "unterlagen").text()
+        self.assertIn("Beschlussempfehlung des Finanzausschusses", papers)
+        links = {link.text(): link.attrs["href"] for link in section(found, "unterlagen").select("a")}
+        self.assertEqual(links["21/627"], "https://dserver.bundestag.de/btd/21/006/2100627.pdf")
+        self.assertEqual(links["Dossier der Sitzung 21/50"], "../protocols/plenarprotokoll-21-50.html#vote-990")
+
+    # Value: protects=the sentence of each direction stands only where it is true; fails_when=a Vermittlungsausschuss vote speaks of an Antrag, a DIP note is set as a quotation of the chair, or a computed result hides that it is computed; why_new=decided wording (docs/plans/vote-page-states.md a); seam=build_site.write_vote_pages
+    def test_what_the_page_says_of_the_other_directions(self) -> None:
+        none = {"inverted": None, "inversion_source": None, "inversion_excerpt": None}
+        accept = {"inverted": False, "inversion_excerpt": "Der Ausschuss empfiehlt, den Antrag anzunehmen."}
+        cases = {
+            "chair": ({**accept}, "Der Ausschuss empfahl die Annahme. Ergebnis laut DIP."),
+            "DIP": ({**accept, "inversion_source": "bundestag-dip-beschlussfassung", "inversion_excerpt": "Drucksache 18/857: 469:118:2 (Annahme der Vorlage)"}, "Ergebnis laut DIP."),
+            "open": ({**none, "result_source": "official"}, "Ob sie empfahl, den Antrag anzunehmen oder abzulehnen, konnten wir nicht eindeutig zuordnen. Ergebnis laut Beschluss auf bundestag.de."),
+            "no Antrag": ({**none, "description": "Beschlussempfehlung des Vermittlungsausschusses zu dem Gesetz"}, "Ergebnis laut DIP."),
+            "Vorlage": ({**none, "description": "Gesetzentwurf der Bundesregierung", "result_source": "derived"},
+                        "Ergebnis aus den Stimmenzahlen berechnet (Ja gegen Nein), kein amtliches Ergebnis eindeutig zugeordnet."),
+            "neutral": ({**none, "description": "Einspruch gemäß Paragraf 39"}, "Das verzeichnete Ergebnis lautet: angenommen (laut DIP)."),
+        }
+        for name, (changes, meaning) in cases.items():
+            with self.subTest(name):
+                found = page(**changes)
+                self.assertEqual(text(found, ".meaning"), meaning)
+                self.assertNotIn("gegen den Antrag", section(found, "stimmen").text())
+                self.assertEqual(len(section(found, "stimmen").select(".origin")), 2 if name in ("chair", "DIP") else 1)
+        dip = page(**cases["DIP"][0])
+        self.assertEqual(text(section(dip, "stimmen"), ".excerpt"), "Drucksache 18/857: 469:118:2 (Annahme der Vorlage)")
+        self.assertEqual(section(dip, "stimmen").select("blockquote"), [])
+
+    def test_a_failed_recommendation_to_reject_decides_nothing_about_the_antrag(self) -> None:
+        found = page(result_raw="rejected", result_source="derived")
+        self.assertEqual(text(found, ".verdict"), "Empfehlung abgelehnt")
+        self.assertIn("Über den Antrag ist damit nicht entschieden.", text(found, ".meaning"))
+
+    # Value: protects=a page of a vote the store no longer holds goes, and the archive beside it stays; fails_when=the sweep is missing or takes index.html; why_new=new pages; seam=build_site.write_vote_pages
+    def test_a_page_of_a_vote_that_left_the_store_is_deleted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "site"
+            store = _site_store_fixture.build_site_store(output, _site_store_fixture.persistable([entry(report_vote())]))
+            (output / "votes").mkdir()
+            for name in ("index.html", "abstimmung-1.html"):
+                (output / "votes" / name).write_text("alt", encoding="utf-8")
+            result = build_site.write_vote_pages(output, store, newest=None, mp_lookup={}, bill_slugs=set())
+            self.assertEqual(result, 1)
+            self.assertEqual({path.name for path in (output / "votes").iterdir()}, {"index.html", "abstimmung-990.html"})
+            self.assertEqual(build_site.write_vote_pages(Path(tmp) / "none", Path(tmp) / "missing.sqlite", newest=None, mp_lookup={}, bill_slugs=set()), 0)
 
 
 if __name__ == "__main__":

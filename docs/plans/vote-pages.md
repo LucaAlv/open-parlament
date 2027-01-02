@@ -88,11 +88,17 @@ Strips on the archive's rows; links from Dossier, Aktuell, person and bill pages
 - **One page that reads the vote from the address by script.** One file instead of 750, but it shows nothing without script, search engines do not find it, and it can't be archived.
 - **The verdict as `h1`.** "Antrag abgelehnt" would then name 100 pages. The heading names the vote, the verdict follows at `display` size.
 
+### Trade-offs
+
+- 750 more files, about 70 MB uncompressed, for an address per vote that works without script.
+- Until the other agents switch their links, a vote stands twice: on its page and in the Dossier's panel. Both read the same stored columns.
+- The page shows no Zitieren line before the first stable release, so a reader finds the address in the browser alone.
+
 ### What can't be undone
 
 Nothing today: no page is published. After the first upload the address and the four anchors are cited, and changing them breaks links. That is why both are decided here.
 
-### Still uncertain
+### What's still uncertain
 
 - Whether the totals reach the first screen at 375 by 667 px with a heading, a verdict, a title of up to 500 characters and the sentence on the direction. Measured on the built pages; if not, the long title is what gives way, not the sentence.
 - DIP's note on a ballot is stored as this site puts it together ("Drucksache 18/857: 469:118:2 (Annahme der Vorlage)"). The origin line says "DIP, Beschlussfassung" and the text is not set as a quotation.
