@@ -41,7 +41,7 @@
 #   bundestag.html       ``render/pages/bundestag.py``     how the Bundestag works (GG, GOBT)
 #   impressum.html       ``render/pages/impressum.py``     who runs the site (ADR 0003 D4)
 #   datenschutz.html     ``render/pages/datenschutz.py``   what is processed on a visit
-#   database.html        ``render/pages/daten.py``   Daten: downloads, Datenstand, Rezepte, Schema
+#   database.html        ``render/pages/daten.py``   Daten: releases, citation, coverage, changes, recipes
 #   protocols/*.html     ``render/pages/dossier.py``   per-sitting dossier
 #   bills/index.html     ``render/pages/bills.py``     Gesetzesvorhaben list with search
 #   bills/bill-*.html    ``render/pages/bills.py``     one legislative procedure
@@ -128,6 +128,7 @@ import stammdaten
 import stored_report
 import terms
 import publication_state as publication
+import published_releases
 import facts
 import politikfelder
 import antrag_text
@@ -4272,10 +4273,10 @@ def fetch_report(
 # a duplicate of speeches.text), its CSV.gz files, and the SQL "recipes"
 # executed at build time so a visitor can copy the SQL, run it against the
 # file they just downloaded, and get the same
-# rows. Everything the page shows - sizes, checksums, the Datenstand band, the
-# recipe rows, the schema cards - is read from one manifest (datenstand.json)
-# built by export_distribution_data(). The page itself never opens the build
-# store.
+# rows. Sizes, checksums, coverage and the recipe rows are read from one manifest
+# (datenstand.json) built by export_distribution_data(), the stable release and
+# the list of changes from the folder of published releases
+# (published_releases.py). The page itself never opens the build store.
 # ---------------------------------------------------------------------------
 
 
@@ -5243,6 +5244,7 @@ def render_site(
     week: tuple[int, int] | None = None,
     manifest: dict[str, Any] | None = None,
     data_base_url: str | None = None,
+    data_releases: Sequence[published_releases.PublishedRelease] = (),
     data_export_error: str | None = None,
     bill_slugs: set[str] | None = None,
     vorgang_cache: dict[str, Any] | None = None,
@@ -5419,19 +5421,14 @@ def render_site(
     )
     if manifest is not None:
         database_page_path.write_text(
-            daten.render_database_page(
-                manifest,
-                data_base_url=data_base_url,
-                mp_lookup=mp_lookup,
-                document_numbers=document_numbers,
-                bill_slugs=bill_slugs or set(),
-                features=features,
+            daten.page(
+                manifest, releases=data_releases, mp_lookup=mp_lookup, document_numbers=document_numbers, bill_slugs=bill_slugs or set(),
             ),
             encoding="utf-8",
         )
     else:
         database_page_path.write_text(
-            daten.render_database_unavailable_page(features, export_failed=data_export_error is not None),
+            daten.unavailable_page(export_failed=data_export_error is not None),
             encoding="utf-8",
         )
     (output_dir / "impressum.html").write_text(impressum.page(operator), encoding="utf-8")
@@ -5723,7 +5720,7 @@ def resolve_data_base_url(value: str) -> str:
         raise ValueError(f"--data-base-url {shown} contains whitespace or a control character")
     if "?" in value or "#" in value:
         raise ValueError(f"--data-base-url {shown} contains a query or fragment; the download links append a path to the base")
-    # The pages refuse such a link (render.markup.href), and curl cannot open the address the Daten page prints.
+    # The pages refuse such a link (render.markup.href), and the citation on the Daten page prints the address, which then names no scheme.
     if value.startswith("//"):
         raise ValueError(f"--data-base-url {shown} names no scheme; use https://, http://, a single leading / or a relative path")
     scheme = _LEADING_SCHEME_RE.match(value)
@@ -6085,6 +6082,16 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--data-releases",
+        default=None,
+        metavar="DIR",
+        help=(
+            "Folder with one data-<version>/ per published release, holding its changes.json, and for the newest stable one "
+            "its datenstand.json (or $OPEN_PARLAMENT_DATA_RELEASES). Needed with --data-base-url: the Daten page lists the "
+            "releases from it. README.md, section 7, has the command that fills it."
+        ),
+    )
+    parser.add_argument(
         "--data-manifest",
         default=None,
         help=(
@@ -6376,6 +6383,30 @@ def validate_data_export_options(args: argparse.Namespace) -> None:
         data_base_url = resolve_data_base_url(base_url_raw)
         if not manifest_raw:  # run_data_pipeline asks once the manifest is read
             require_release_address(data_base_url, tag)
+        resolve_data_releases(args)
+
+
+def resolve_data_releases(args: argparse.Namespace) -> Path:
+    folder = getattr(args, "data_releases", None) or os.environ.get("OPEN_PARLAMENT_DATA_RELEASES")
+    if not folder:
+        raise ValueError(
+            "--data-base-url needs --data-releases (or $OPEN_PARLAMENT_DATA_RELEASES), the folder with the changes.json of every release: "
+            "without it the Daten page cannot say what changed or whether a stable release exists (README.md, section 7)"
+        )
+    if not Path(folder).is_dir():
+        raise ValueError(f"--data-releases {folder} is no folder")
+    return Path(folder)
+
+
+# The Daten page of a release names every release and the stable one, which the
+# manifest of one release does not know. A local export has none to name.
+def read_data_releases(
+    args: argparse.Namespace, manifest: dict[str, Any] | None, data_base_url: str | None
+) -> tuple[published_releases.PublishedRelease, ...]:
+    if manifest is None or data_base_url is None:
+        return ()
+    return published_releases.read(
+        resolve_data_releases(args), manifest=manifest, base_url=data_base_url, stable_tags=published_releases.stable_tags())
 
 
 # The cited build revision of this checkout (scripts/build_revision.py): a
@@ -6925,6 +6956,7 @@ def _build(held: contextlib.ExitStack) -> int:
                 facts_report=rebuilt_facts,
                 stamp=stamp,
             )
+            data_releases = read_data_releases(args, manifest, data_base_url)
         except PIPELINE_ERRORS as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
@@ -6947,6 +6979,7 @@ def _build(held: contextlib.ExitStack) -> int:
             week=pulse_week,
             manifest=manifest,
             data_base_url=data_base_url,
+            data_releases=data_releases,
             data_export_error=data_export_error,
             bill_slugs=bill_slugs,
             vorgang_cache=vorgang_cache,
@@ -7346,6 +7379,7 @@ def _build(held: contextlib.ExitStack) -> int:
             facts_report=rebuilt_facts,
             stamp=stamp,
         )
+        data_releases = read_data_releases(args, manifest, data_base_url)
     except PIPELINE_ERRORS as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -7366,6 +7400,7 @@ def _build(held: contextlib.ExitStack) -> int:
         week=pulse_week,
         manifest=manifest,
         data_base_url=data_base_url,
+        data_releases=data_releases,
         data_export_error=data_export_error,
         bill_slugs=bill_slugs,
         vorgang_cache=vorgang_cache,

@@ -17,7 +17,6 @@ from unittest import mock
 import _support  # noqa: F401
 import antrag_text
 import build_site as build
-from render.pages import daten
 import persist_store as pulse_store
 import politikfelder
 import speech_kinds
@@ -727,13 +726,13 @@ class PanelTests(unittest.TestCase):
 
 
 class DescriptionTests(unittest.TestCase):
-    # Value: protects=the data page does not say that a motion has no demands where its quote is withheld, because the PDF disproves it (votes 1015 and 1039) or nobody has compared it yet (988, 997 and 1004); fails_when=the text of no_passage in the description of documents or votes names only the missing passage or one of the two reasons; why_new=WITHHELD_QUOTES gave no_passage more reasons; seam=none
-    def test_the_data_page_says_that_no_passage_can_be_a_withheld_quote(self) -> None:
-        for table in ("documents", "votes"):
+    # Value: protects=the codebook does not say that a motion has no demands where its quote is withheld, because the PDF disproves it (votes 1015 and 1039) or nobody has compared it yet (988, 997 and 1004); fails_when=the text of no_passage in the description of documents or votes names only the missing passage or one of the two reasons; why_new=WITHHELD_QUOTES gave no_passage more reasons; seam=none
+    def test_the_codebook_says_that_no_passage_can_be_a_withheld_quote(self) -> None:
+        tables = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))["tables"]
+        for table, column in (("documents", "forderung_state"), ("votes", "passage_state")):
             with self.subTest(table):
-                _chips, rows, _ = daten.render_daten_schema({"tables": [{"name": table, "rows": 1, "columns": [], "sql": "", "foreign_keys": [], "indexes": []}]})
-                before, _, _ = rows.partition("(no_passage)")
-                self.assertRegex(before.rpartition("(extracted")[2], "zurückgehalten ist, weil (er|es) vom amtlichen PDF abweicht oder noch nicht mit ihm verglichen ist")
+                no_passage = tables[table]["columns"][column]["meaning"].partition("no_passage (")[2].partition(")")[0]
+                self.assertRegex(no_passage, "zurückgehalten, weil es vom amtlichen PDF abweicht oder noch nicht mit ihm verglichen ist")
 
 
 if __name__ == "__main__":

@@ -84,7 +84,7 @@ def page(
     data = ""
     if database_page_href:
         meta = f'<p class="home-meta">{esc(data_stand)}</p>' if data_stand else ""
-        data = f'<li><h3><a href="{esc(database_page_href)}">Daten</a></h3><p>{"Downloads, " if downloads else ""}Datenstand{"" if downloads else ", Schema"} und {recipe_count} geprüfte SQL-Abfragen zu Personen, Reden, Vorgängen, Abstimmungen und Ausschüssen.</p>{meta}</li>'
+        data = f'<li><h3><a href="{esc(database_page_href)}">Daten</a></h3><p>{"Downloads, " if downloads else ""}Datenstand{"" if downloads else ", Abdeckung"} und {recipe_count} geprüfte SQL-Abfragen zu Personen, Reden, Vorgängen, Abstimmungen und Ausschüssen.</p>{meta}</li>'
 
     return f"""<!doctype html>
 <html lang="de">

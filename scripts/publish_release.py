@@ -1162,7 +1162,7 @@ def run_release(
     problem = withheld_cap_problem(changes, args.confirm_withheld)
     if problem:
         raise ReleaseError(problem)
-    guide = release_changes.file_guide(manifest["files"], f"{data_export.export_citation(manifest)}, https://github.com/{repository}/releases/tag/{tag}")
+    guide = release_changes.file_guide(manifest["files"], f"{data_manifest.citation(manifest)}, https://github.com/{repository}/releases/tag/{tag}")
     header = [
         f"version: {version}",
         f"tag: {tag}",
@@ -1244,9 +1244,12 @@ def run_release(
     out(f"release directory: {release_dir}" + (" (reusing the existing one: its files match this release)" if reused else ""))
     # The site the export came from (<site>/data/exports), or the manifest would meet another store.
     site = ["--output-dir", str(args.exports_dir.parents[1])] if args.exports_dir.parts[-2:] == ("data", "exports") else []
-    out("once published, build the site with: " + shlex.join([
+    listed = Path(".context") / "published-releases"
+    out("once published, fetch what the Daten page lists with: " + shlex.join([
+        "gh", "release", "download", tag, "--repo", f"github.com/{repository}", "--pattern", "changes.json", "--pattern", "datenstand.json", "--dir", str(listed / tag)]))
+    out("then build the site with: " + shlex.join([
         sys.executable, "scripts/build_site.py", "--offline", *site, "--data-manifest", str(release_dir / "datenstand.json"),
-        "--data-base-url", f"https://github.com/{repository}/releases/download/{tag}/"]))
+        "--data-base-url", f"https://github.com/{repository}/releases/download/{tag}/", "--data-releases", str(listed)]))
     if not args.publish:
         out("dry run: nothing was published.")
         out("for information only, the gh command --publish runs once its checks pass (run by hand, it skips them):")

@@ -22,7 +22,8 @@ async (expected = {}) => {
   for (const family of ['D-DIN Condensed', 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible Mono']) if (!loaded.includes(family)) fail(`${family} did not load; loaded: ${loaded}`);
 
   // Every control and every link alone on its line is a 44px target that its own centre hits.
-  const targets = [...document.querySelectorAll('a, button, select, input, summary')].filter(item => !item.matches('.skip, [disabled]'));
+  const targets = [...document.querySelectorAll('a, button, select, input, summary')].filter(item => !item.matches('.skip, [disabled]') && !(matchMedia('print').matches && item.matches('[data-copy-button]')));
+  if (matchMedia('print').matches && [...document.querySelectorAll('[data-copy-button]')].some(item => item.checkVisibility())) fail('a copy button is printed');
   for (const item of targets) {
     item.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
     const box = item.getBoundingClientRect();

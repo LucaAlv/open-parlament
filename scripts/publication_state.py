@@ -539,7 +539,7 @@ def unfinished_build(root: Path, names: Iterable[str]) -> str | None:
     return None
 
 
-#: An attribute of the Daten page's <main> when the build's data export failed.
+#: An attribute of a <div> on the Daten page when the build's data export failed.
 FAILED_EXPORT_MARK = "data-export-failed"
 
 
@@ -565,7 +565,7 @@ def validate_publication_directory(root: Path, *, export_failure_known: bool = F
         raise PublicationStateError(f"publication entry points are missing: {', '.join(missing)}")
     daten_page = root / "database.html"
     if not export_failure_known and daten_page.is_file() and re.search(
-            rf"<main\b[^>]*\s{FAILED_EXPORT_MARK}\b", daten_page.read_text(encoding="utf-8", errors="replace")):
+            rf"<div\b[^>]*\s{FAILED_EXPORT_MARK}\b", daten_page.read_text(encoding="utf-8", errors="replace")):
         raise PublicationStateError("the data export of this build failed, so database.html offers no download; the build log names the reason")
     findings = validate_public_output(root)
     if findings:

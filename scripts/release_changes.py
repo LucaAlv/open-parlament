@@ -23,7 +23,7 @@ import math
 import re
 from datetime import date
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 import confidential_requests
 import release_version
@@ -37,7 +37,7 @@ _AUTHORED_KEYS = {"summary", "schema_changes", "coverage_added", "count_drops", 
 #: The counts of ``coverage`` whose fall a release has to explain.
 DROP_COUNTS = ("protocols", "votes", "vote_members", "total_rows")
 _CORRECTION_KEYS = {"table", "key", "column", "old", "new", "reason"}
-_SCALAR = (str, int, float, bool, type(None))
+SCALAR = (str, int, float, bool, type(None))
 
 
 class ChangesError(RuntimeError):
@@ -132,7 +132,7 @@ def _check_authored(authored: Any) -> dict[str, Any]:
         for field in ("old", "new"):
             if field not in entry:
                 raise ChangesError(f"changes file: {where} needs {field} (use null for a missing value)")
-            if not isinstance(entry[field], _SCALAR):
+            if not isinstance(entry[field], SCALAR):
                 raise ChangesError(f"changes file: {where}.{field} must be a text, number, true/false or null")
         if entry["old"] == entry["new"] and type(entry["old"]) is type(entry["new"]):
             raise ChangesError(f"changes file: {where} changes nothing (old equals new)")
@@ -651,15 +651,19 @@ def assemble(
     }
 
 
+def plain_value(value: Any) -> str:
+    """A published value in one line of text."""
+    return " ".join(("leer" if value is None else str(value)).split())
+
+
 def _cell(value: Any) -> str:
-    text = "leer" if value is None else str(value)
-    return " ".join(text.replace("|", "\\|").split())
+    return plain_value(value).replace("|", "\\|")
 
 
-def _correction_cells(old: Any, new: Any) -> tuple[str, str]:
-    """The two values of a correction as CHANGES.md prints them. Where they would
+def correction_values(old: Any, new: Any, shown: Callable[[Any], str] = plain_value) -> tuple[str, str]:
+    """The two values of a correction as a reader sees them. Where they would
     read the same ("1" and 1), each says what it is."""
-    cells = _cell(old), _cell(new)
+    cells = shown(old), shown(new)
     if cells[0] != cells[1]:
         return cells
     if type(old) is type(new):  # ``_cell`` folds whitespace, and only that
@@ -804,7 +808,7 @@ def render_markdown(changes: dict[str, Any], guide: Sequence[str] = ()) -> str:
     if changes["corrections"]:
         lines += ["| Tabelle | Schlüssel | Spalte | Alter Wert | Neuer Wert | Grund |", "|---|---|---|---|---|---|"]
         for entry in changes["corrections"]:
-            cells = [*(_cell(entry[name]) for name in ("table", "key", "column")), *_correction_cells(entry["old"], entry["new"]), _cell(entry["reason"])]
+            cells = [*(_cell(entry[name]) for name in ("table", "key", "column")), *correction_values(entry["old"], entry["new"], _cell), _cell(entry["reason"])]
             lines.append("| " + " | ".join(cells) + " |")
     else:
         # A correction nobody wrote down cannot be found here, so a later release claims no more than that none was named.

@@ -34,6 +34,9 @@ def format_size_de(num_bytes: int) -> str:
     return f"{num_bytes} B"
 
 
+# The attribution name LICENSE-DATA.md uses; PRODUCT.md has not settled the product name.
+ATTRIBUTION_NAME = "open-parlament"
+
 EXPORT_FORMAT = 59
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -108,6 +111,23 @@ def share_percent(withheld: int, stored: int) -> float | None:
 
 def export_label(manifest: dict[str, Any]) -> str:
     return "lokaler Export" if manifest["tag"] == "local" else f"Release {manifest['tag']}"
+
+
+def cited_revision(manifest: dict[str, Any]) -> str:
+    return manifest.get("commit") or "unbekannt"
+
+
+# DATA.md names the latest stored sitting, not the build time: the build time
+# lives in datenstand.json, so equal inputs give equal DATA.md bytes.
+def latest_sitting(manifest: dict[str, Any]) -> str:
+    dates = [row["date_to"] for row in manifest["coverage"]["wahlperioden"] if row["date_to"]]
+    return max(dates) if dates else "unbekannt"
+
+
+def citation(manifest: dict[str, Any]) -> str:
+    """How DATA.md, the text of a release and the Daten page cite an export."""
+    return (f"{ATTRIBUTION_NAME}, {export_label(manifest)}, Revision {cited_revision(manifest)}, Generation {manifest['generation']}, "
+            f"letzte gespeicherte Sitzung {latest_sitting(manifest)}")
 
 
 # What a suffix on the cited revision means (DATA.md and the Daten page).
@@ -315,12 +335,13 @@ def _manifest_datenstand_problems(manifest: dict[str, Any]) -> list[str]:
     bausteine = coverage.get("bausteine", {})
     if not isinstance(bausteine, dict) or not all(key in BAUSTEINE_LABELS and _is_text(value) for key, value in bausteine.items()):
         problems.append(f"coverage.bausteine must give {', '.join(BAUSTEINE_LABELS)} a text")
-    if not rows(coverage.get("excluded"), lambda row: all(_is_text(row.get(key)) for key in ("document_number", "reason", "reason_detail"))):
-        problems.append("coverage.excluded must be a list of objects with document_number, reason and reason_detail")
+    if not rows(coverage.get("excluded"), lambda row: all(_is_text(row.get(key)) for key in ("document_number", "reason", "reason_detail"))
+                and "date" in row and (row["date"] is None or _is_date(row["date"]))):
+        problems.append("coverage.excluded must be a list of objects with document_number, date, reason and reason_detail")
     withheld = coverage.get("withheld")
     if not isinstance(withheld, dict) or not rows(
-            withheld.get("by_year"), lambda row: counts(row, "reden_withheld", "words_withheld", "words_stored")):
-        problems.append("coverage.withheld.by_year must be a list of objects with reden_withheld, words_withheld and words_stored")
+            withheld.get("by_year"), lambda row: _is_text(row.get("year")) and counts(row, "sittings", "reden_withheld", "words_withheld", "words_stored")):
+        problems.append("coverage.withheld.by_year must be a list of objects with year, sittings, reden_withheld, words_withheld and words_stored")
     cut = coverage.get("cut_protocols")
     # DIP has no count for a file it has not indexed: null there, and in the groups of its Wahlperiode.
     if not isinstance(cut, dict) or not (

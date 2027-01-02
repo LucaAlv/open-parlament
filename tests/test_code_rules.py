@@ -358,7 +358,6 @@ SPEECH_TABLE_READERS = {
     "compare_store_values": "compares two stores, of which one can have an older schema",
     "compare_cpp_bt": "reads a published export with the standard library only",
     "measure_aw_match_share": "reads the ids of an older store",
-    "render.pages.daten": "example code for a reader of the export",
 }
 
 #: Module -> why it may name the registry tables in SQL itself.
@@ -482,7 +481,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
     ),
     "domain": (
         frozenset({"analyses", "derive", "dip_decisions", "nested_turns", "person_registry", "rede_turns", "speech_kinds", "politikfelder", "stammdaten", "antrag_text",
-                   "weekly", "reden", "terms", "data_recipes", "data_manifest"}),
+                   "weekly", "reden", "terms", "data_recipes", "data_manifest", "published_releases"}),
         "rules over parsed data (votes, DIP's decisions on them, persons, speech kinds, Politikfelder, sitting weeks, analyses over time), which Reden "
         "count and for whom, and the data release's recipes and manifest; no parser, store writer or pages",
     ),

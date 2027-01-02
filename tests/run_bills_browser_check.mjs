@@ -13,6 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 const check = fs.readFileSync(path.join(__dirname, 'bills_browser_check.js'), 'utf8');
 const recipeCheck = fs.readFileSync(path.join(__dirname, 'recipe_copy_browser_check.js'), 'utf8');
+const datenCheck = fs.readFileSync(path.join(__dirname, 'daten_browser_check.js'), 'utf8');
 const weekCheck = fs.readFileSync(path.join(__dirname, 'week_comparison_browser_check.js'), 'utf8');
 const radarCheck = fs.readFileSync(path.join(__dirname, 'radar_browser_check.js'), 'utf8');
 const votesArchiveCheck = fs.readFileSync(path.join(__dirname, 'votes_archive_browser_check.js'), 'utf8');
@@ -192,7 +193,7 @@ function scrollingElements() {
   for (const el of document.querySelectorAll('body *')) {
     const style = getComputedStyle(el);
     if (!['auto', 'scroll'].includes(style.overflowX) || el.scrollWidth <= el.clientWidth) continue;
-    found.push({ tag: el.tagName.toLowerCase(), tabindex: el.getAttribute('tabindex'), label: el.getAttribute('aria-label') || '', inLoslegen: !!el.closest('#loslegen'), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth });
+    found.push({ tag: el.tagName.toLowerCase(), tabindex: el.getAttribute('tabindex'), label: el.getAttribute('aria-label') || '', isCode: el.matches('pre.code'), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth });
   }
   return found;
 }
@@ -256,13 +257,13 @@ async function checkDisplay(origin) {
       for (const target of ['about:blank', origin + '/daten.html']) { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url: target }); await loaded; }
       const scrolling = await ws.evaluate(`(${scrollingElements})()`);
       const unnamed = scrolling.filter(item => item.tabindex !== '0' || !item.label.trim());
-      const blocks = scrolling.filter(item => item.tag === 'pre' && item.inLoslegen);
-      if (unnamed.length || blocks.length !== 3) throw new Error(`Daten at 375px: ${unnamed.length} scrolling element(s) without tabindex or label ${JSON.stringify(unnamed)}, ${blocks.length} of 3 code blocks scroll`);
+      const blocks = scrolling.filter(item => item.isCode);
+      if (unnamed.length || !blocks.length) throw new Error(`Daten at 375px: ${unnamed.length} scrolling element(s) without tabindex or label ${JSON.stringify(unnamed)}, ${blocks.length} code blocks scroll`);
       // Tab from the line above the first code block reaches it.
-      await ws.evaluate(`(() => { const block = document.querySelector('#loslegen pre'); window.scrollTo(0, 0); const before = block.previousElementSibling;
+      await ws.evaluate(`(() => { const block = document.querySelector('pre.code'); window.scrollTo(0, 0); const above = block.parentElement.previousElementSibling, before = above.querySelector('a') || above;
         before.setAttribute('tabindex', '-1'); before.focus(); before.scrollIntoView({ block: 'center' }); })()`);
       await press('Tab', 'Tab', 9);
-      const focused = await ws.evaluate(`(() => { const el = document.activeElement, style = getComputedStyle(el); return { isBlock: el.matches('#loslegen pre'), label: el.getAttribute('aria-label'),
+      const focused = await ws.evaluate(`(() => { const el = document.activeElement, style = getComputedStyle(el); return { isBlock: el.matches('pre.code'), label: el.getAttribute('aria-label'),
         outline: style.outlineStyle + ' ' + style.outlineWidth, scrollX: el.scrollLeft, pageY: scrollY }; })()`);
       if (!focused.isBlock || focused.outline !== 'solid 2px') throw new Error(`Daten code block focus: ${JSON.stringify(focused)}`);
       await press('ArrowRight', 'ArrowRight', 39);
@@ -367,6 +368,22 @@ async function checkTextPages(origin) {
     console.log(`PASS ${label} ${media || scheme} text page ${name}: ${JSON.stringify(await ws.evaluate(`(${textPagesCheck})(${JSON.stringify({ width, ground, print: media === 'print' })})`))}`);
   }
   await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
+}
+// Daten in each of its states, at every width and in both themes, and a link from an analysis to one recipe.
+async function checkDaten(origin) {
+  const load = async (name) => { for (const url of ['about:blank', `${origin}/${name}`]) { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url }); await loaded; } };
+  const states = [['daten', { primary: 1, releases: 2 }], ['daten-main', { primary: 0, releases: 1 }], ['daten-beide', { primary: 1, releases: 2 }], ['daten-lokal', { primary: 0, releases: 0 }], ['daten-fehlt', { primary: 0, releases: 0 }]];
+  for (const [name, expected] of states) for (const width of [320, 375, 761, 1280]) for (const [scheme, ground] of [['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(35, 36, 39)']]) {
+    await ws.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+    await ws.call('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await load(`${name}.html`);
+    console.log(`PASS ${name} ${width}px ${scheme}: ${JSON.stringify(await ws.evaluate(`(${datenCheck})(${JSON.stringify({ width, ground, ...expected })})`))}`);
+  }
+  await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
+  await load('daten.html#recipe-r7-politikfelder-jahre-title');
+  const linked = await ws.evaluate(`({ open: [...document.querySelectorAll('details[open]')].map(item => item.id), top: Math.round(document.getElementById('recipe-r7-politikfelder-jahre-title').getBoundingClientRect().top) })`);
+  if (linked.open.join() !== 'recipe-r7-politikfelder-jahre-title' || Math.abs(linked.top) > 2) throw new Error(`a link to a recipe: ${JSON.stringify(linked)}`);
+  console.log(`PASS a link to a recipe opens it: ${JSON.stringify(linked)}`);
 }
 // The analyses: the index, the overview and a Politikfeld at every column count and in both themes, a table by
 // keyboard, and the charts without script.
@@ -584,6 +601,7 @@ async function main() {
     }
   }
   await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
+  await checkDaten(origin);
   await checkTextPages(origin);
   await checkAnalysen(origin);
   await checkSittings(origin + '/sittings/index.html');

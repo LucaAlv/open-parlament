@@ -390,11 +390,11 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertNotIn("Erste Reden", codebook)
         self.assertNotIn("sind keiner Person zugeordnet", codebook)
         self.assertIn("| 18/7 | 2015-04-23 | 1 | 3 |", codebook)
-        self.assertIn("1 Rede zurückgehalten (3 Wörter,", daten.render_daten_datenstand(manifest))
+        self.assertIn("1 Rede zurückgehalten (3 Wörter,", daten.coverage_facts(manifest))
         # A Rede nested in a withheld unit counts there too, and its text is in
         # withheld_turns (owner decision 2026-12-14), so the line names both tables.
         self.assertIn("nicht mitgezählt, Text in withheld_units und withheld_turns, soweit nicht auf Verlangen entfernt)",
-                      daten.render_daten_datenstand(manifest))
+                      daten.coverage_facts(manifest))
         previous = {**manifest, "tag": "2026.11.01", "withheld_reden": []}
         changes = release_changes.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest={**manifest, "tag": "2026.11.02"},  # pregate-literal: SCHEMA_VERSION=11 an unrelated number (date, count or id), not the constant
                                            previous_manifest=previous, authored={"summary": "Test."})
@@ -1569,7 +1569,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     # Value: protects=R2's caveat names the Stammdaten's Stand and the carry-forward after it (D6), or says
     #   the column is empty without a file, the same on the Daten page as in the manifest/DATA.md;
     #   fails_when=one surface keeps the static text or the two dates differ; why_new=C1 step 7;
-    #   seam=export_distribution_data + render_daten_recipes
+    #   seam=export_distribution_data + daten.recipes
     def test_r2_caveat_names_the_stammdaten_stand_on_both_surfaces(self) -> None:
         for loaded in (True, False):
             with self.subTest(loaded=loaded):
@@ -1588,7 +1588,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                     self.assertIn("gilt für spätere Sitzungstage die Zusammensetzung am Stand", caveat)
                 else:
                     self.assertIn("sitzanteil_prozent ist leer: keine MdB-Stammdaten geladen", caveat)
-                page = daten.render_daten_recipes(manifest, mp_lookup=self.lookup, document_numbers=set(), bill_slugs=set())
+                page = daten.recipes(manifest, mp_lookup=self.lookup, document_numbers=set(), bill_slugs=set())
                 self.assertIn(b.pulse_html.esc(caveat), page)
                 self.assertIn(caveat, "\n".join(data_export._codebook_recipes(manifest)))
 
@@ -1916,11 +1916,11 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("| 20 | 1 | 1 | 1 |", codebook)
         self.assertIn("| 20/999 |", codebook)
         self.assertIn("| R3 | 1 | 1 | 2026-10-13 | – |", codebook)
-        html = daten.render_daten_datenstand(manifest)
+        html = daten.coverage_facts(manifest)
         self.assertIn("1 Protokolldatei endet vorzeitig (laut DIP 1 Rede und 1 zu Protokoll gegebene Rede nicht gedruckt; "
                       "nicht mitgezählt, Liste in unprinted_contributions)", html)
         empty = self.export(force=True)
-        self.assertNotIn("vorzeitig", daten.render_daten_datenstand({**empty, "coverage": {**empty["coverage"], "cut_protocols": {
+        self.assertNotIn("vorzeitig", daten.coverage_facts({**empty, "coverage": {**empty["coverage"], "cut_protocols": {
             "by_wahlperiode": [], "by_sitting": []}}}))
 
     # Value (download for newcomers, PR 2): protects=a reader who compares Fraktionen sees how many of each one's Reden
@@ -1954,7 +1954,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         caveats = {recipe["id"]: recipe["caveat"] or "" for recipe in manifest["recipes"]}
         self.assertEqual({key for key, caveat in caveats.items() if sentence in caveat},
                          {"r1-meiste-reden", "r2-textanteil-fraktion", "r5-vorgaenge-meiste-reden", "r16-begriffe-woerter", "r19-sitzungswochen"})
-        self.assertEqual(daten.render_daten_recipes(manifest, mp_lookup={}, document_numbers=set(), bill_slugs=set()).count(sentence), 5)
+        self.assertEqual(daten.recipes(manifest, mp_lookup={}, document_numbers=set(), bill_slugs=set()).count(sentence), 5)
         codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
         self.assertIn(f"| 20 | SPD | {stored['SPD']} | 1 |", codebook)
         self.assertIn(f"| 20 | alle Reden | 10 | 3 |", codebook)
@@ -2023,13 +2023,13 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("| 20 | 1 (1 von DIP noch nicht erfasst) | offen | offen |", codebook)
         self.assertIn("| R3 | offen | offen | 2026-10-13 | – |", codebook)
         self.assertIn("1 Protokolldatei endet vorzeitig (was fehlt, hat DIP noch nicht erfasst; nicht mitgezählt",
-                      daten.render_daten_datenstand(manifest))
+                      daten.coverage_facts(manifest))
         # Beside an indexed sitting, an unindexed one turns the sums into floors.
         self.assertIn("| 20 | 2 (1 von DIP noch nicht erfasst) | mindestens 3 | mindestens 4 |", data_export._codebook_cut({"cut_protocols": {
             "by_wahlperiode": [{"wp": "20", "sittings": 2, "unindexed": 1, "reden": 3, "zu_protokoll": 4, "unplaced_reden": 0}],
             "by_sitting": cut["by_sitting"]}}))
         self.assertIn("(laut DIP mindestens 3 Reden und mindestens 4 zu Protokoll gegebene Reden nicht gedruckt, 1 Sitzung "
-                      "von DIP noch nicht erfasst;", daten.render_daten_datenstand({**manifest, "coverage": {
+                      "von DIP noch nicht erfasst;", daten.coverage_facts({**manifest, "coverage": {
                           **manifest["coverage"], "cut_protocols": {"by_wahlperiode": [], "by_sitting": [
                               *cut["by_sitting"], {**cut["by_sitting"][0], "reden": 3, "zu_protokoll": 4,
                                                    "unplaced_reden": 0}]}}}))
@@ -2050,40 +2050,38 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual({row["missing_percent"] for row in cut["by_zusammenschluss"]}, {None})
         self.assertIn("| R3 | mindestens 1 | 1 | 2026-10-13 | – |", codebook)
         self.assertIn("(laut DIP mindestens 1 Rede und 1 zu Protokoll gegebene Rede nicht gedruckt;",
-                      daten.render_daten_datenstand(manifest))
+                      daten.coverage_facts(manifest))
 
     # Value (D2): protects=a sitting kept out by the reviewed exclusion list is a visible,
     # counted coverage gap on the Daten page; fails_when=the export forgets it or the page
-    # does not name it; seam=export_distribution_data + render_daten_datenstand.
+    # does not name it; seam=export_distribution_data + daten.coverage_facts.
     def test_an_excluded_sitting_is_counted_as_not_covered(self) -> None:
         manifest = self.export(excluded_sittings=[{"document_number": "18/84", "reason": "source_defect", "reason_detail": "Die Datei enthält eine andere Sitzung."}])
         self.assertEqual(manifest["coverage"]["excluded"], [{"document_number": "18/84", "date": None, "reason": "source_defect", "reason_detail": "Die Datei enthält eine andere Sitzung."}])
         self.assertNotIn("source_rejected", manifest["coverage"])
-        html = daten.render_daten_datenstand(manifest)
+        html = daten.coverage_facts(manifest)
         # Gate step 4: the page says why the sitting is missing, not just that it is.
-        self.assertIn("1 nicht erfasst (ausgeschlossen): 18/84 (Fehler der Quelle, der die ganze Sitzung betrifft: "
-                      "Die Datei enthält eine andere Sitzung.)", html)
-        self.assertNotIn("ausgeschlossen", daten.render_daten_datenstand(self.export(excluded_sittings=[])))
+        self.assertIn("<dt>Ausgeschlossen</dt><dd>18/84 (Fehler der Quelle, der die ganze Sitzung betrifft: "
+                      "Die Datei enthält eine andere Sitzung.)</dd>", html)
+        self.assertNotIn("<dt>Ausgeschlossen<", daten.coverage_facts(self.export(excluded_sittings=[])))
 
     # Value (A3): protects=the Daten page states the v1 scope beside the measured
     # range, so a reader can tell a gap inside the scope from history outside it;
     # fails_when=the line is dropped or names another first Wahlperiode;
-    # seam=render_daten_datenstand.
+    # seam=daten.coverage_facts.
     def test_datenstand_states_the_v1_scope(self) -> None:
-        html = daten.render_daten_datenstand(self.export(force=True))
+        html = daten.coverage_facts(self.export(force=True))
         self.assertIn(f"ab der {b.V1_FIRST_WAHLPERIODE}. Wahlperiode", html)
-        self.assertIn('class="scope-line"', html)
         self.assertNotIn("bis auf die ausgeschlossenen", html)
 
     # Value (A3): protects=the scope line stays true when sittings are excluded,
     # by pointing at the exclusion list that renders below it; fails_when=the line
     # claims every sitting or the pointer shows with nothing excluded;
-    # seam=render_daten_datenstand.
+    # seam=daten.coverage_facts.
     def test_datenstand_scope_line_names_the_exclusions(self) -> None:
-        html = daten.render_daten_datenstand(self.export(excluded_sittings=[{"document_number": "18/84", "reason": "source_defect", "reason_detail": "Die Datei enthält eine andere Sitzung."}]))
-        scope = html.index('class="scope-line"')
-        self.assertIn("XML-Protokoll f&uuml;hrt, bis auf die ausgeschlossenen Sitzungen (unten).", html[scope:])
-        self.assertGreater(html.index("nicht erfasst (ausgeschlossen)"), scope)
+        html = daten.coverage_facts(self.export(excluded_sittings=[{"document_number": "18/84", "reason": "source_defect", "reason_detail": "Die Datei enthält eine andere Sitzung."}]))
+        scope = html.index("XML-Protokoll führt, bis auf die ausgeschlossenen Sitzungen.")
+        self.assertGreater(html.index("<dt>Ausgeschlossen</dt>"), scope)
 
     def test_recipe_sql_error_fails_the_export_naming_the_recipe(self) -> None:
         broken = tuple(
@@ -2311,13 +2309,12 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("mp_id", header)
         self.assertNotIn("paragraphs_json", header)
 
-    # Value: protects=no shipped file or Daten caption names a table the release does not hold; fails_when=a DATA.md sentence, a licence line, a codebook meaning or a caption points at facts.withheld or a facts table again; why_new=the withheld_units texts and the licence named them and nothing scanned the output; seam=none; no_claim=prose about the site's Fakten, which names no table
+    # Value: protects=no shipped file names a table the release does not hold; fails_when=a DATA.md sentence, a licence line, a codebook meaning or a caption points at facts.withheld or a facts table again; why_new=the withheld_units texts and the licence named them and nothing scanned the output; seam=none; no_claim=prose about the site's Fakten, which names no table
     def test_no_shipped_text_names_a_facts_table(self) -> None:
         b.run_facts_engine(self.db_path, self.facts_catalog())
         manifest = self.export()
         gen_dir = self.exports_dir / manifest["generation"]
         shipped = {name: (gen_dir / name).read_text(encoding="utf-8") for name in ("DATA.md", data_manifest.LICENSE_FILE_NAME)}
-        shipped["Daten schema cards"] = "".join(daten.render_daten_schema(manifest))
         shipped["datenstand.json"] = (self.exports_dir / "datenstand.json").read_text(encoding="utf-8")
         for name, text in shipped.items():
             with self.subTest(text=name):
@@ -2357,21 +2354,12 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual({r["id"]: r["debate_url"] for r in read("votes")}['v2'], "")
         self.assertEqual(data_export.column_source("votes", "debate_url"), "bundestag.de")
         self.assertEqual({r["id"]: r["abstract"] for r in read("proceedings")}["vg-1"], "Erster Absatz\n\nZweiter")
-        _chips, table_rows_html, _relationships = daten.render_daten_schema(manifest)
         self.assertEqual({r["id"]: r["passage_state"] for r in read("votes")}, {"v1": "extracted", "v2": "not_applicable"})
         self.assertEqual([(r["vote_id"], r["proceeding_id"], r["rank"]) for r in read("vote_passages")], [("v1", "vg-1", "1")])
         quoted = {r["document_number"]: r for r in read("documents")}["20/1234"]
         self.assertEqual((quoted["forderung"], quoted["forderung_state"]), (
             "Der Deutsche Bundestag fordert die Bundesregierung auf,\n\n1. zu handeln.", "extracted"))
         self.assertEqual(data_export.column_source("documents", "forderung"), "derived")
-        for name in ("vote_proceedings", "vote_passages", "proceedings", "votes", "documents"):
-            with self.subTest(table=name):
-                self.assertIn(daten.DATABASE_TABLE_DESCRIPTIONS[name], table_rows_html)
-        self.assertIn("context_state", daten.DATABASE_TABLE_DESCRIPTIONS["votes"])
-        self.assertIn("debate_url", daten.DATABASE_TABLE_DESCRIPTIONS["votes"])
-        self.assertIn("passage_state", daten.DATABASE_TABLE_DESCRIPTIONS["votes"])
-        self.assertIn("forderung", daten.DATABASE_TABLE_DESCRIPTIONS["documents"])
-        self.assertIn("abstract", daten.DATABASE_TABLE_DESCRIPTIONS["proceedings"])
 
     def test_dash_leading_text_is_exported_verbatim(self) -> None:
         manifest = self.export()
@@ -2840,15 +2828,14 @@ class ExportDistributionDataTests(unittest.TestCase):
 
     # Value: protects=the manifest names each table's stable key exactly: its declared primary-key columns in key order; fails_when=stable_keys lists other columns or drops one of a composite key (no composite key of this schema declares its columns out of table order, so key order is not distinguishable here); why_new=registry follow-ups (3): the manifest test checked only that the list is not empty; seam=none
     # Value: protects=the export says which MdB-Stammdaten file the seat counts came from (Stand and
-    #   sha256 in the manifest and on the Daten page), and says plainly when there are none; fails_when=the
+    #   sha256 in the manifest, the Stand on the Daten page), and says plainly when there are none; fails_when=the
     #   manifest drops the provenance, or a build without the file shows no notice; why_new=C1 step 4;
-    #   seam=export_distribution_data + render_daten_datenstand
+    #   seam=export_distribution_data + daten.coverage_facts
     def test_the_stammdaten_stand_reaches_the_manifest_and_the_daten_page(self) -> None:
         manifest = self.export()
         self.assertEqual(manifest["stammdaten"], self.ids["stammdaten"])
-        line = daten.render_daten_datenstand(manifest)
-        self.assertIn("Sitzzahlen: MdB-Stammdaten des Bundestages, Stand 30.06.2024", line)
-        self.assertIn(self.ids["stammdaten"]["sha256"], line)
+        line = daten.coverage_facts(manifest)
+        self.assertIn("<dt>Sitzzahlen</dt><dd>MdB-Stammdaten des Bundestages, Stand 30.06.2024", line)
         # A build without a cached file writes none of the three tables.
         conn = pulse_store.connect(self.db_path)
         try:
@@ -2859,8 +2846,8 @@ class ExportDistributionDataTests(unittest.TestCase):
             conn.close()
         manifest = self.export()
         self.assertIsNone(manifest["stammdaten"])
-        line = daten.render_daten_datenstand(manifest)
-        self.assertIn("Sitzzahlen: keine (MdB-Stammdaten nicht geladen)", line)
+        line = daten.coverage_facts(manifest)
+        self.assertIn("<dt>Sitzzahlen</dt><dd>keine (MdB-Stammdaten nicht geladen)", line)
         self.assertIn("jede Stimme zählt, wo die Abstimmungsseite das Mitglied führt", line)
 
     # Value: protects=a release never goes out without the MdB-Stammdaten, where the seat tables are empty and
@@ -3281,8 +3268,8 @@ class AttributionTests(unittest.TestCase):
     # Value: protects=the CC BY attribution is one string wherever a reader meets it: LICENSE-DATA.md's short string (manifest licence, datenstand.license, DATA.md), every CC BY licence layer of the data dictionary (DATA.md's column table) and the Quellen page's licence line, with ATTRIBUTION_NAME as its project part; fails_when=one copy is edited alone, as CITATION.cff's title and the attribution name drifted before (TODOS item 11); why_new=nothing tied the copies; seam=default_license_text, data_dictionary.json, render_sources_page; no_claim=that the name is the right one beyond the owner's answer of 2026-11-29
     def test_the_attribution_is_the_same_in_every_place_a_reader_meets_it(self) -> None:
         attribution = "open-parlament, Adrian Luca Veh"
-        self.assertEqual("open-parlament", data_export.ATTRIBUTION_NAME)
-        self.assertTrue(attribution.startswith(f"{data_export.ATTRIBUTION_NAME}, "))
+        self.assertEqual("open-parlament", data_manifest.ATTRIBUTION_NAME)
+        self.assertTrue(attribution.startswith(f"{data_manifest.ATTRIBUTION_NAME}, "))
         self.assertIn(f"(Namensnennung: {attribution})", b.default_license_text())
         self.assertIn("Deutscher Bundestag (namentliche Abstimmungen und MdB-Stammdaten)", b.default_license_text())
         licences = json.loads(authored("dictionary").read_text(encoding="utf-8"))["licenses"]

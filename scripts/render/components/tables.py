@@ -36,10 +36,12 @@ _SPARE = Template("value", ' <span class="spare-line">{value}</span>')
 _CELL = Template("state value", "<td {state}>{value}</td>")
 
 
-def data_table(caption: str, columns: Sequence[Column], rows: Iterable[Sequence[str | int | Html] | TableRow], *, wide: bool = False) -> Html:
+def data_table(caption: str, columns: Sequence[Column], rows: Iterable[Sequence[str | int | Html] | TableRow], *, wide: bool = False,
+               label: str | None = None) -> Html:
     """A table whose first column names its row. Its header stays in view while
     the page scrolls. A ``wide`` one scrolls sideways in a region of its own
-    instead, where the header cannot stick to the page.
+    instead, where the header cannot stick to the page. ``label`` names that
+    region where the caption does not tell it from the others on the page.
 
     Put an absent value into words; None is refused."""
 
@@ -66,4 +68,4 @@ def data_table(caption: str, columns: Sequence[Column], rows: Iterable[Sequence[
         head=join(_HEAD.render(state=attrs(state(column)), label=column.label) for column in columns),
         body=join(body),
     )
-    return _REGION.render(label=caption, table=table) if wide else table
+    return _REGION.render(label=label or caption, table=table) if wide else table
