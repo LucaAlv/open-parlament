@@ -27,7 +27,7 @@ Für Dritte im Wortlaut beruft sich das Projekt auf Art. 85 DSGVO in Verbindung 
 
 | Betroffene | Daten und Quelle |
 |---|---|
-| Aktuelle und ehemalige Abgeordnete | Namen, Kennungen, Funktionen und Fraktionen aus DIP und Protokollen. Mandats- und Zugehörigkeitszeiten, Geburtsjahr, Geschlecht, Beruf, Wahlkreis und Landesliste aus den MdB-Stammdaten. Einzelstimmen einschließlich nicht abgegebener Stimmen von bundestag.de. Daraus berechnete Gruppenzuordnungen und Kennzahlen. Politische Meinungen können erkennbar sein. |
+| Aktuelle und ehemalige Abgeordnete | Namen, Kennungen, Funktionen und Fraktionen aus DIP und Protokollen. Mandats- und Zugehörigkeitszeiten, Geburtsjahr, Geschlecht und Beruf sowie je Mandat Wahlkreis, Land und Landesliste aus den MdB-Stammdaten. Einzelstimmen einschließlich nicht abgegebener Stimmen von bundestag.de. Daraus berechnete Gruppenzuordnungen und Kennzahlen. Politische Meinungen können erkennbar sein. |
 | Personen mit Profil bei abgeordnetenwatch.de | Profil-ID und URL aus der API. |
 | Redner mit und ohne Mandat, darunter Regierungsmitglieder und Gäste | Name, Rolle, Volltext, Fundstelle und Umfang aus dem Plenarprotokoll. Neben Reden auch Fragen, Antworten, Kurzinterventionen und weitere Beiträge. |
 | Im Wortlaut genannte Dritte | Namen und Aussagen über Personen, möglicherweise auch Kinder, Gesundheitsdaten, Religion oder Straftatbezüge. Keine personenbezogene Erschließung dieser Erwähnungen. Die Zahl der Betroffenen ist unbekannt. |
