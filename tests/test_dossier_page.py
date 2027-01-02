@@ -47,6 +47,14 @@ class DossierWordingTests(unittest.TestCase):
         self.assertNotIn("2025-06-05", self.text)
         self.assertNotRegex(self.text, r"\d[A-D]\b(?<!\d \w)")
 
+    # Value: protects=an item on one page names that page once, and one without a page says so; fails_when=it reads "S. 101 A bis 101 A",
+    #   "None" stands for a missing quadrant, or the place is left empty; why_new=only a range was tested; seam=dossier.page_range_text
+    def test_the_place_of_an_item(self) -> None:
+        a, d, whole = {"page": 101, "quadrant": "A"}, {"page": 110, "quadrant": "D"}, {"page": 112, "quadrant": None}
+        for start, end, said in ((a, d, "S. 101 A bis 110 D"), (a, a, "S. 101 A"), (whole, whole, "S. 112"), (a, None, "keine Seitenangabe"), (None, None, "keine Seitenangabe")):
+            with self.subTest(said):
+                self.assertEqual(build_site.dossier_page.page_range_text({"page_range": {"start": start, "end": end}}), said)
+
     # Value: protects=the tile counts namentliche Abstimmungen and says so; fails_when=it reads "Abstimmungen", so a 0 says nothing was
     #   voted on; why_new=plan dossier-restyle, section 2 item 5; seam=dossier.page
     def test_the_tile_counts_namentliche_abstimmungen(self) -> None:
@@ -77,7 +85,10 @@ class DossierWordingTests(unittest.TestCase):
         # The share is one of the Reden, also where the Redetext has another.
         sitting = fixture.sitting()
         sitting["agenda_items"][0]["xml_speakers"][0] = fixture.rede(1, 1, "Otto Wiese", "Ein langer Absatz. " * 200)
-        self.assertIn("3 von 6 Reden (50 %)", dossier(sitting).select("a.attention-row")[0].text())
+        page = dossier(sitting)
+        self.assertIn("3 von 6 Reden (50 %)", page.select("a.attention-row")[0].text())
+        # And the hover text of the bar writes its numbers as the line below it does.
+        self.assertIn("3.912 von 4.085 Zeichen Redetext der Sitzung", page.data("title"))
 
     # Value: protects=a small share is never printed as none and a share short of all never as all; fails_when=it is only rounded;
     #   why_new=18/221 has items with 1 of 251 Reden; seam=dossier.share_percent
@@ -171,6 +182,16 @@ class DossierPlacesTests(unittest.TestCase):
         self.assertIn("#speech-1-ID1", card.links())
         for number in (1, 4, 7):
             self.assertNotIn("Lena Lang", self.rede(number).text())
+
+    # Value: protects=a Rede without a place in the Protokoll still makes a page, and its answers stay in the list; fails_when=the place
+    #   is taken for a number; why_new=every Rede of the fixture has one; seam=dossier.places
+    def test_a_rede_without_a_place_takes_no_answer(self) -> None:
+        item = fixture.sitting()["agenda_items"][0]
+        item["xml_speakers"] = [{**item["xml_speakers"][0], "sequence": None}]
+        item["xml_contributions"] = [c for c in item["xml_contributions"] if c["kind"] != "ansprache"]
+        where = build_site.dossier_page.places(item)
+        self.assertEqual(where.after, {})
+        self.assertEqual(where.listed, item["xml_contributions"])
 
     # Value: protects=the closed line of a Rede says what it has, and the open one leads to its Zwischenfragen; fails_when=a count is wrong,
     #   a Rede without any says "mit", or a link goes nowhere; why_new=4,602 Reden have one and the closed line hid it; seam=dossier.page

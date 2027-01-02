@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.74.0] - 2027-01-02
+
+The page of a sitting (Dossier) now writes dates, pages, shares and votes the way people cite them: "Sitzung vom 12.06.2026", "S. 10219 B", "17 von 85 Reden der Sitzung (20 %)". It used to print "2026-06-12", "10219B" and "extrahierte Reden". A reply to a speech now stands at the end of that speech. Before, it stood in a list far above it. No figure moves. Shares are now rounded to whole percent, a half upwards, so 7 of 56 speeches in sitting 19/15 read "13 %" and no longer "12,5%". The look of the page stays as it was, and its new design follows in a later change.
+
+### Changed
+
+- **A reply stands in the speech it answers.** This holds for 2,950 Kurzinterventionen, the short remarks from the floor after a speech, and the speaker's answers to them (Erwiderungen). Each keeps its address and says that it is not counted as a speech. Another 92 stay in the list, because they do not come directly after a stored speech that they answer.
+- **A closed speech says what it contains,** for example "mit 1 Zwischenfrage, 1 Kurzintervention und 1 Erwiderung". The open speech links to its Zwischenfragen, the questions asked during it. They still stand before the speeches, and a sentence on the page says why.
+- **An address that is no debate speech (Ansprache) stands where it was held,** between the speeches and in the list of speakers. It used to stand in the list above them.
+- **Parliamentary groups keep one order on the whole page.** They are ordered by their seats in the Wahlperiode of that sitting. Before, each agenda item and each vote had an order of its own.
+- **The list "Meiste Reden" names the subject of an agenda item and the procedure it was on for.** The title of a motion is the wording of the group that tabled it, so the procedure now stands below it. Each row gives both numbers, such as "17 von 85 Reden (20 %)".
+- **Votes read "Ja", "Nein" and "Enthaltung".** Where a Ja meant rejecting the motion, the majority of a group reads "Ja (hier: gegen den Antrag)". The count at the top of the page is now called "Namentliche Abstimmungen", because other votes are not in it.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.
