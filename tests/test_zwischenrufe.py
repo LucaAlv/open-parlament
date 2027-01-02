@@ -7,6 +7,7 @@ cached Plenarprotokolle.
 from __future__ import annotations
 
 import time
+import traceback
 import unittest
 from collections import Counter
 from unittest import mock
@@ -77,6 +78,18 @@ class ReactionPhraseTests(unittest.TestCase):
 
     def test_two_rare_reactions_in_one_note_are_one(self):
         self.check("(Buhrufe und Pfiffe bei der SPD)", ("sonstige", ("SPD",)))
+
+    def test_a_rare_call_with_a_hyphen_reads_as_without(self):
+        self.check("(Buhrufe bei der AfD)", ("sonstige", ("AfD",)))
+        self.check("(Buh-Rufe bei der AfD)", ("sonstige", ("AfD",)))
+        self.check("(Laute Zwischenrufe von der AfD)", ("zuruf_ohne_worte", ("AfD",)))
+
+    def test_a_gesture_after_several_groups_swallows_none_of_them(self):
+        self.check("(Beifall bei der SPD, der CDU/CSU und der FDP, lang anhaltend)", ("beifall", ("CDU/CSU", "FDP", "SPD")))
+        self.check("(Beifall bei der SPD, Lachen bei der AfD, auf den Tisch klopfend)", ("beifall", ("SPD",)), ("lachen", ("AfD",)))
+        self.check("(Beifall bei der SPD, der FDP lang anhaltend)", ("unlesbar", ()))
+        # 19/55, 19/218: whom the caller points at does not call.
+        self.check("(Gegenruf der Abg. Erika Muster [SPD], auf die AfD weisend: Nein!)", ("zuruf_an_andere", ("SPD",)))
 
     def test_calls_with_and_without_words(self):
         self.check("(Zuruf von der AfD)", ("zuruf_ohne_worte", ("AfD",)))
@@ -319,6 +332,44 @@ class FloorTests(unittest.TestCase):
         opening = f'<sitzungsbeginn><p klasse="N">Präsidentin Kim Probe:</p><p>Guten Morgen!</p>{note("Beifall")}</sitzungsbeginn>'
         self.assertEqual(self.floors(before=opening), ["Sitzungsleitung"])
 
+    def test_a_minister_printed_without_the_office_keeps_it_inside_the_rede(self):
+        """20/165, 21/55: after a word of the chair; 21/58: the office comes with the second marker. The store reads the Rede as one."""
+        plain, office = marker(fraktion="SPD"), marker(fraktion="SPD", role="Bundesministerin der Finanzen")
+        for first, second in ((office, plain), (plain, office)):
+            self.assertEqual(self.floors(rede("ID1", first, note("Beifall"), CHAIR, second, note("Unruhe"))), ["Bundesregierung"] * 2)
+        # Another person, or the same one in another Rede, speaks for the Fraktion.
+        other = marker("Beispiel", fraktion="SPD", rid="11000002")
+        self.assertEqual(self.floors(rede("ID1", office, note("Beifall"), other, note("Unruhe")), rede("ID2", plain, note("Lachen"))),
+                         ["Bundesregierung", "SPD", "SPD"])
+
+    def test_a_vice_president_who_chairs_and_speaks_in_one_rede_keeps_no_office(self):
+        chair, member = marker(role="Vizepräsidentin"), marker(fraktion="SPD")
+        self.assertEqual(self.floors(rede("ID1", marker("Beispiel", fraktion="AfD", rid="11000002"), chair, note("Beifall"), member, note("Unruhe"))),
+                         ["SPD", "Sitzungsleitung"])
+
+    def test_a_chair_printed_as_a_plain_member(self):
+        """18/36, 18/95, 21/17: the chair's marker inside a Rede has no role. Her words tell that she chairs."""
+        chair = marker("Probe", fraktion="DIE LINKE", rid="11000009")
+        label = "<name>Präsidentin Erika Probe:</name><p>Danke.</p>"
+        def floors(words: str) -> list[str]:
+            return self.floors(label, rede("ID1", marker(fraktion="SPD"), "<p>Ja.</p>", chair, f"<p>{words}</p>", note("Beifall")))
+        self.assertEqual(floors("Gestatten Sie eine Zwischenfrage?"), ["Sitzungsleitung"])
+        self.assertEqual(floors("Warum nicht?"), ["Die Linke"])
+
+    def test_a_vice_president_at_a_marker_outside_any_rede(self):
+        """18/62, 18/90: she asks for her Fraktion, unless the last chair printed before her is herself."""
+        asks = marker("Beispiel", fraktion="DIE LINKE", role="Vizepräsidentin", rid="11000002")
+        self.assertEqual(self.floors(CHAIR, asks, note("Beifall")), ["Die Linke"])
+        self.assertEqual(self.floors("<name>Vizepräsidentin Erika Beispiel:</name>", asks, note("Beifall")), ["Sitzungsleitung"])
+
+    def test_a_reviewed_entry_says_who_chairs_a_rede(self):
+        """ADR 0004: a <rede> owned by the presidium that a reviewed entry reads as the chair's."""
+        owned = rede("ID1", marker(fraktion="DIE LINKE", role="Vizepräsidentin"), note("Beifall"))
+        entry = {"sitting": "21/7", "rede_id": "ID1", "redner_id": "11000001", "kind": "sitzungsleitung", "reason": "invented"}
+        self.assertEqual(self.floors(owned), ["Die Linke"])
+        with mock.patch.object(zwischenrufe.reviewed_units, "for_sitting", return_value=[entry]):
+            self.assertEqual(self.floors(owned), ["Sitzungsleitung"])
+
     def test_a_speaker_printed_as_a_name_tag(self):
         """WP 18 prints whole debates so (18/30): the label names the group or the office."""
         self.assertEqual(self.floors(CHAIR, "<name>Max Muster (Beispiel) (DIE LINKE):</name>", note("Beifall")), ["Die Linke"])
@@ -408,6 +459,22 @@ class CountTests(unittest.TestCase):
         xml = sitting(rede("ID1", marker(fraktion="SPD"), note("Beifall")))
         self.assertEqual(count_sitting(xml, withheld={"ID1:4"}).set_apart, {"zurueckgehalten": 1})
 
+    def test_a_withheld_unit_outside_any_rede_sets_apart_what_follows_it(self):
+        """``N<n>``, ``M<n>`` and ``B<n>`` name a label or a marker. Its notes go, up to the next <rede> of the file."""
+        parts = (rede("ID1", marker(fraktion="SPD"), note("Beifall")), CHAIR, note("Heiterkeit"),
+                 "<name>Max Muster (AfD):</name>", "<p>Ja.</p>", note("Lachen"), rede("ID2", marker(fraktion="SPD"), note("Unruhe")))
+        counts = count_sitting(sitting(*parts), withheld={"N2"})
+        self.assertEqual(counts.set_apart, {"zurueckgehalten": 1})
+        self.assertEqual(sorted(kind for _, kind in counts.notes), ["beifall", "heiterkeit", "unruhe"])
+        loose = (note("Heiterkeit"), marker(fraktion="AfD"), f"<p>Ja. {note('Lachen')}</p>", rede("ID2", marker(fraktion="SPD"), note("Unruhe")))
+        for withheld, xml in (("M1", sitting(*loose)), ("B1", sitting(before=f"<sitzungsbeginn>{''.join(loose)}</sitzungsbeginn>"))):
+            counts = count_sitting(xml, withheld={withheld})
+            self.assertEqual(counts.set_apart, {"zurueckgehalten": 1}, withheld)
+            self.assertEqual(sorted(kind for _, kind in counts.notes), ["heiterkeit", "unruhe"], withheld)
+        for missing in ("N9", "M9", "B9"):
+            with self.assertRaisesRegex(ValueError, f"21/7.*{missing}"):
+                count_sitting(sitting(*parts), withheld={missing})
+
     def test_a_withheld_id_the_file_lacks_is_refused(self):
         with self.assertRaisesRegex(ValueError, "21/7.*ID9"):
             count_sitting(sitting(rede("ID1", marker(fraktion="SPD"))), withheld={"ID9"})
@@ -442,6 +509,12 @@ class ClosedListTests(unittest.TestCase):
             self.assertIn(reacting, zwischenrufe.REACTING)
             self.assertIn(kind, zwischenrufe.KINDS)
         self.assertNotRegex(repr(counts), "Geheim|Vertraulich|Erika|Max")
+
+    def test_an_error_names_the_sitting_and_no_text_of_the_file(self):
+        with self.assertRaises(ValueError) as caught:
+            count_sitting(sitting(rede("ID1", marker(fraktion="Erika Geheim"), note("Beifall"))), withheld=())
+        self.assertIn("21/7", str(caught.exception))
+        self.assertNotIn("Geheim", "".join(traceback.format_exception(caught.exception)).replace('fraktion="Erika Geheim"', ""))
 
     def test_a_value_outside_the_lists_is_refused(self):
         with self.assertRaises(ValueError):

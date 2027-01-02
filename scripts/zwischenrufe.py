@@ -146,6 +146,12 @@ _DASH = r"[–—-]"
 _ADDRESSED = r",?\s*(?:an|zu[rm]?)\s[^:]{1,160}?\b(?:gewandt|gerichtet)\b|,\s*in\s+Richtung\s[^:]{1,60}(?=:)"
 #: Beside a call: "auf die AfD zeigend", "ein Schriftstück hochhaltend".
 _GESTURE = r",\s*[^:]{1,120}?\w{2}end\b(?=\s*(?::|$))"
+#: The same at the end of a reaction. Only the last words are a gesture: what stands before
+#: a further comma is read, and a group or a reaction among the words is not skipped, unless
+#: the gesture points at the group ("auf die AfD weisend").
+_GESTURE_AFTER = (
+    rf",\s*(?:auf\s[^:,]{{1,100}}\s(?:zeig|weis|deut|blick|schau)|(?:(?!(?<!\w)(?:{_GROUP}|{_KIND})(?!\w))[^:,]){{1,120}}?\w{{2}})"
+    r"end\b(?=\s*(?::|$))")
 
 
 # --- Reading one note ---------------------------------------------------------
@@ -180,6 +186,7 @@ _LIKE_A_CALL = re.compile(rf"[^:]*(?:[\])]|{_GROUP})[\s\])]*:")
 _LOST_COLON = re.compile(rf"\[?(?![^\[(]*\bAbg\.){_NAME}\s*(?>{_GROUP_TAG})(?!\s*[a-zäöüß])")
 _ADDRESSED_AT = re.compile(_ADDRESSED)
 _GESTURE_AT = re.compile(_GESTURE)
+_GESTURE_AFTER_AT = re.compile(_GESTURE_AFTER)
 
 
 def _zusammenschluss(printed: str) -> str:
@@ -193,7 +200,7 @@ def _office_side(office: str, land: str | None) -> str:
 
 
 def _kind(printed: str) -> str:
-    return next(kind for kind, pattern in _KIND_NAMES if re.search(rf"(?:{pattern.pattern})$", printed))
+    return next(kind for kind, pattern in _KIND_NAMES if re.search(rf"(?<![\w-])(?:{pattern.pattern})$", printed))
 
 
 def _read_call(text: str) -> Note | None:
@@ -234,7 +241,7 @@ def _read_reaction(text: str) -> list[Note]:
         if match:
             addressed, position = True, match.end()
             continue
-        match = _GESTURE_AT.match(text, position) or _SPACE.match(text, position)
+        match = _GESTURE_AFTER_AT.match(text, position) or _SPACE.match(text, position)
         if match:
             position = match.end()
             continue
@@ -360,12 +367,42 @@ class SittingCounts:
 _LABEL_GROUP = re.compile(rf"{_GROUP_TAG}\s*$")
 
 
-def _floor(redner: ET.Element | None, protocol: dict[str, Any]) -> str:
+def _speaker(redner: ET.Element, protocol: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return dip.parse_redner(redner)
+    except derive.UnknownFraktionError:
+        # Its text holds what the file prints as <fraktion>, which can be a name.
+        raise ValueError(f"{protocol['dokumentnummer']}: a speaker marker prints a <fraktion> that names no known Zusammenschluss") from None
+
+
+def _offices(root: ET.Element, protocol: dict[str, Any]) -> dict[int, str]:
+    """By ``id()``, the markers without an office whose person has one at another marker of
+    the same ``<rede>`` (20/165, 21/55, 21/58): the side of that office. The store reads
+    such a Rede as one."""
+    found: dict[int, str] = {}
+    for rede in root.iterfind("sitzungsverlauf//rede"):
+        plain: list[ET.Element] = []
+        sides: dict[str, set[str]] = {}
+        for redner in rede.iter("redner"):
+            speaker = _speaker(redner, protocol)
+            if not derive.role_text(speaker):
+                plain.append(redner)
+            elif not rede_turns.is_chair(redner) and (side := derive.sprechrolle(speaker, strict=False)):
+                sides.setdefault(redner.get("id", ""), set()).add(derive.SPRECHROLLE_LABELS[side])
+        for redner in plain:
+            if len(side_of := sides.get(redner.get("id", ""), set())) == 1 and not rede_turns.is_chair(redner):
+                found[id(redner)] = next(iter(side_of))
+    return found
+
+
+def _floor(redner: ET.Element | None, protocol: dict[str, Any], offices: dict[int, str]) -> str:
     """Zählung nach Sprechrolle (CONTEXT.md) for one speaker marker: the side of the
     office, else the Zusammenschluss printed beside the name."""
     if redner is None:
         return NOT_NAMED
-    speaker = dip.parse_redner(redner)
+    if id(redner) in offices:
+        return offices[id(redner)]
+    speaker = _speaker(redner, protocol)
     role = derive.role_text(speaker)
     # The role can carry the name ("Präsident Dr. Max Muster", 19/9), and in 19/14 the name
     # carries the role and a colon ("Vizepräsident Max", "Muster:").
@@ -404,9 +441,8 @@ def _comments(root: ET.Element, protocol: dict[str, Any]) -> Iterator[tuple[ET.E
     """Every ``<kommentar>`` with who had the floor: the last speaker the file prints
     before it, as a speaker marker or a label. A member of the presidium who speaks for
     their Fraktion or themselves is told from one who chairs by the parser's rules and
-    reviewed entries (ADR 0004)."""
+    reviewed entries (ADR 0004). ``dip.mark_stage_direction_names`` has run."""
     entries = reviewed_units.for_sitting(protocol["dokumentnummer"])
-    dip.mark_stage_direction_names(root)
     dip.mark_chair_paragraphs(root)
     dip.mark_reviewed_units(root, [entry for entry in entries if entry["kind"] in reviewed_units.PRESIDIUM_KINDS])
     dip.mark_presidium_fraktionsreden(root)
@@ -419,6 +455,7 @@ def _comments(root: ET.Element, protocol: dict[str, Any]) -> Iterator[tuple[ET.E
     chairs = dip.sitting_chairs(labels)
     speaking = _speakers_labels(root, entries)
     floors = {id(label): _label_floor(dip.name_tag(label), chairs, protocol, speaks=id(label) in speaking) for label in labels}
+    offices = _offices(root, protocol)
     floor = NOT_NAMED
     for element in root.iter():
         if element.tag == "kommentar":
@@ -426,22 +463,47 @@ def _comments(root: ET.Element, protocol: dict[str, Any]) -> Iterator[tuple[ET.E
         elif id(element) in floors:
             floor = floors[id(element)]
         elif element.tag == "p" and element.get("klasse") == protocol_text.KLASSE_REDNER and id(element) in spoken:
-            floor = _floor(element.find("redner"), protocol)
+            floor = _floor(element.find("redner"), protocol, offices)
+
+
+def _withheld_elements(root: ET.Element, number: str, withheld: Iterable[str]) -> set[int]:
+    """The ``id()`` of every element that stands in a withheld unit. A unit inside a
+    ``<rede>`` takes the whole ``<rede>``. One that a reviewed entry reads outside any
+    (``N<n>``, a label; ``M<n>`` and ``B<n>``, a speaker marker) takes all that follows it
+    up to the next ``<rede>``, at least as much as the parser gives the unit."""
+    wanted = {dip.raw_rede_id(unit) for unit in withheld}
+    held = [[rede] for rede in root.iter("rede") if rede.get("id") in wanted]
+    missing = wanted - {rede[0].get("id") for rede in held}
+    if missing:
+        try:
+            markers = dip.loose_marker_keys(root)
+        except ValueError:
+            # Its text holds the printed speaker.
+            raise ValueError(f"{number}: a speaker marker stands where no rule reads it") from None
+        keys = {**{id(label): f"N{ordinal}" for ordinal, label in enumerate(dip.name_tags(root), 1)}, **markers}
+        for parent in root.iterfind("sitzungsverlauf//"):
+            children = list(parent)
+            for start, child in enumerate(children):
+                if (key := keys.get(id(child))) in missing:
+                    missing.remove(key)
+                    end = next((index for index in range(start, len(children)) if children[index].tag == "rede"), len(children))
+                    held.append(children[start:end])
+    if missing:
+        raise ValueError(f"{number}: the file has no <rede>, label or marker for the withheld units {', '.join(sorted(missing))}")
+    return {id(element) for unit in held for part in unit for element in part.iter()}
 
 
 def count_sitting(xml_text: str, *, withheld: Iterable[str]) -> SittingCounts:
     """Counts every note in one Plenarprotokoll XML. ``withheld`` are the ``rede_id``s of
     the Sitzung's withheld units (``withheld_units``); the notes of a source ``<rede>``
-    that holds one are set apart whole, also where only a part of it is withheld."""
+    that holds one are set apart whole, also where only a part of it is withheld
+    (``_withheld_elements``)."""
     root = protocol_text.read_protocol(xml_text)
     number = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
     protocol = {"dokumentnummer": number, "datum": dip.iso_date(root.get("sitzung-datum"))}
-    withheld_ids = {dip.raw_rede_id(unit) for unit in withheld}
-    redes = [rede for rede in root.iter("rede") if rede.get("id") in withheld_ids]
-    if missing := withheld_ids - {rede.get("id") for rede in redes}:
-        raise ValueError(f"{number}: the file has no <rede> for the withheld units {', '.join(sorted(missing))}")
+    dip.mark_stage_direction_names(root)
     apart = {id(element): ANNEX for annex in root.iter("anlagen") for element in annex.iter()}
-    apart |= {id(element): WITHHELD for rede in redes for element in rede.iter()}
+    apart |= dict.fromkeys(_withheld_elements(root, number, withheld), WITHHELD)
 
     comments = 0
     notes: Counter[tuple[str, str]] = Counter()
