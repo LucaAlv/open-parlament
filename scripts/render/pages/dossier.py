@@ -513,9 +513,10 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
         text = derive.clean_text(paragraph["text"])
         match = _TOP_MARKER.match(text)
         marker, dash, start = match["marker"].strip(), match["dash"], match.end()
-        if not marker and (number := _TOP_NUMBER.match(paragraph["text"])):
+        number = None if marker else _TOP_NUMBER.match(paragraph["text"])
+        if number:
             marker, dash, start = number[1], None, len(number[1]) + 1
-        if part and marker and subject and after_subject and not after_reference:
+        elif part and marker and subject and after_subject and not after_reference:
             # "b)" printed bold right below "hier: a)" (19/68): a list inside the title, no item.
             marker, dash, start = "", None, 0
         reference = bool(_TOP_REFERENCE.match(text))

@@ -48,7 +48,7 @@ DIP clause 5 and the duties to name the source and mark changes are conditions w
 - persons are consolidated across sources (`mp_canonical`);
 - the `derived` tables are computed by us.
 
-The site's LLM summaries are not in the export. On the site they must be labelled as machine-generated; both renderers print „KI-generiert · nicht redaktionell geprüft“ with `data-ai-generated="true"`, pinned by a test since 2026-11-01. Fakten, vote leads and Politikfelder are rule output, which no model writes.
+The site's LLM summaries are not in the export. On the site they must be labelled as machine-generated; both renderers of the Dossier printed „KI-generiert · nicht redaktionell geprüft“ with `data-ai-generated="true"` until v1 left the summaries out (2027-01-02). The week radar on Puls prints a summary without that label; no stored report holds one (`TODOS.md`, "Old code of the Dossier: what the landing review leaves"). Fakten, vote leads and Politikfelder are rule output, which no model writes.
 
 **Clause 5** is passed on as a notice ("Die Nutzungsbedingungen des DIP, insbesondere Nr. 5, gelten für Weiterverwendungen fort"). We don't restate it as our own licence term.
 

@@ -235,7 +235,7 @@ class SourcesPageTests(unittest.TestCase):
             "MdB-Stammdaten": ["https://www.bundestag.de/services/opendata"],
         })
 
-    # Value: protects=the page says which kinds of source it leaves out, and nothing of KI-Zusammenfassungen, which no page shows; fails_when=the statement is cut or that text comes back alone; why_new=landing review, no test noticed the edit; seam=quellen.page
+    # Value: protects=the page says which kinds of source it leaves out, and describes no KI-Zusammenfassungen, which the Dossier leaves out; fails_when=the statement is cut or the description comes back alone; why_new=landing review, no test noticed the edit; seam=quellen.page
     def test_the_page_keeps_its_limits_on_sources(self) -> None:
         page = Page(quellen.page())
         (unused,) = page.select('[id="nicht-genutzt"]')

@@ -450,6 +450,9 @@ class TopWordingTests(unittest.TestCase):
                 head, _ = self._head((("T_NaS", "Beratung des Antrags der Fraktion der SPD"), ("T_fett", "Meere schützen"), ("T_fett", line), ("T_fett", "Flüsse schützen")))
                 self.assertEqual(self._parts(head), [f"Beratung des Antrags der Fraktion der SPD Meere schützen {line} Flüsse schützen"])
                 self.assertEqual([p.text() for p in head.select(".top-subject")], ["Meere schützen", "Flüsse schützen"])
+        # A title that only begins with such a word is a title.
+        head, _ = self._head((("T_NaS", "Beratung des Antrags der Fraktion der SPD"), ("T_fett", "Meere schützen"), ("T_fett", "und Stellungnahme der Bundesregierung")))
+        self.assertEqual([p.text() for p in head.select(".top-subject")], ["Meere schützen", "und Stellungnahme der Bundesregierung"])
 
     # Value: protects=the title of a dash entry stands in the entry; fails_when=a second tab after the dash counts as its column, so the title falls
     #   out to the left; why_new=20/119 TOP 6, 20/194 TOP 32; seam=top_parts
@@ -462,9 +465,11 @@ class TopWordingTests(unittest.TestCase):
     # Value: protects=a number the Protokoll sets in a column of its own is a marker; fails_when=it sticks to the text, or a number inside a
     #   text becomes one; why_new=21/77 item 7, 21/91 item 1, which showed two Eidesleistungen as one; seam=top_parts
     def test_a_number_before_a_tab_is_a_marker(self) -> None:
-        head, _ = self._head((("T_NaS", "\t1\tEidesleistung des Bundesministers für Verkehr"), ("T_NaS", "\t2\tEidesleistung des Bundesministers für Gesundheit")))
-        self.assertEqual([m.text() for m in head.select(".top-marker")], ["1", "2"])
-        self.assertEqual(self._parts(head), ["Eidesleistung des Bundesministers für Verkehr", "Eidesleistung des Bundesministers für Gesundheit"])
+        for klasse in ("T_fett", "T_NaS"):  # 21/91 prints both lines bold, one right below the other
+            with self.subTest(klasse):
+                head, _ = self._head(((klasse, "\t1\tEidesleistung des Bundesministers für Verkehr"), (klasse, "\t2\tEidesleistung des Bundesministers für Gesundheit")))
+                self.assertEqual([m.text() for m in head.select(".top-marker")], ["1", "2"])
+                self.assertEqual(self._parts(head), ["Eidesleistung des Bundesministers für Verkehr", "Eidesleistung des Bundesministers für Gesundheit"])
         head, _ = self._head((("T_NaS", "\tVereinbarte Debatte"), ("T_fett", "\t70 Jahre NATO")))
         self.assertEqual(head.select(".top-marker"), [])
 

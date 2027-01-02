@@ -3,7 +3,6 @@ footer of the pages still in the old look, and the figures of the week."""
 
 from __future__ import annotations
 
-import hashlib
 import html
 import json
 import re
@@ -2703,8 +2702,8 @@ def render_receipts(
 ) -> str:
     """The receipt links under a KI-Zusammenfassung: cited chunks, then the PDF.
 
-    Shared by the dossier page (dossier_href="") and the puls.html week radar,
-    where the anchors must point at the dossier page. A chunk whose speech is not
+    Printed by the puls.html week radar, whose anchors must point at the dossier
+    page (dossier_href). A chunk whose speech is not
     in the item's speaker list degrades to plain text; the PDF link is emitted only
     for an http(s) url.
     """
