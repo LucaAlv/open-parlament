@@ -196,6 +196,18 @@ def detected_schema(previous: dict[str, Any], current: dict[str, Any]) -> dict[s
     return {field: {"old": previous.get(field), "new": current.get(field)} for field in SCHEMA_FIELDS if previous.get(field) != current.get(field)}
 
 
+def _names(description: str, name: str) -> bool:
+    return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", description) is not None
+
+
+def told(schema_changes: list[dict[str, Any]], table: str, column: str | None) -> bool:
+    """Whether a changes file's entries speak of a table (column None) or column that came, went or changed its type."""
+    if column is None:
+        return any(entry["table"] == table or entry["change"] == "renamed" and entry["column"] is None and _names(entry["description"], table)
+                   for entry in schema_changes)
+    return any(entry["table"] == table and (entry["column"] == column or _names(entry["description"], column)) for entry in schema_changes)
+
+
 def schema_entries(previous: dict[str, Any], current: dict[str, Any]) -> list[dict[str, Any]]:
     """The schema_changes entries a release needs, with the descriptions left to a person. A rename reads as one that
     went and one that came."""
@@ -225,9 +237,6 @@ def _check_against_manifests(checked: dict[str, Any], manifest: dict[str, Any], 
     def has(tables: dict[str, dict[str, Any]], table: str, column: str | None) -> bool:
         return table in tables and (column is None or column in tables[table])
 
-    def names(description: str, name: str) -> bool:
-        return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", description) is not None
-
     for index, entry in enumerate(checked["schema_changes"]):
         table, column, change = entry["table"], entry["column"], entry["change"]
         name = table if column is None else f"{table}.{column}"
@@ -251,7 +260,7 @@ def _check_against_manifests(checked: dict[str, Any], manifest: dict[str, Any], 
         elif change == "renamed":
             mine, other = (now, before) if here else (before, now)
             instead = other.keys() - mine.keys() if column is None else other.get(table, {}).keys() - mine.get(table, {}).keys()
-            if not any(names(entry["description"], candidate) for candidate in instead):
+            if not any(_names(entry["description"], candidate) for candidate in instead):
                 problem = (f"its description has to name what the {'previous' if here else 'new'} release has instead, "
                            + (f"one of {', '.join(sorted(instead))}" if instead else "and that release has nothing this one lacks"))
         elif change in ("meaning", "retyped") and not (here and there):
@@ -271,14 +280,8 @@ def _check_against_manifests(checked: dict[str, Any], manifest: dict[str, Any], 
             raise ChangesError(f"changes file: corrections[{index}] names {entry['table']}.{entry['column']}, "
                                "which neither this release nor the previous one has")
 
-    def told(table: str, column: str | None) -> bool:
-        if column is None:
-            return any(entry["table"] == table or entry["change"] == "renamed" and entry["column"] is None and names(entry["description"], table)
-                       for entry in checked["schema_changes"])
-        return any(entry["table"] == table and (entry["column"] == column or names(entry["description"], column))
-                   for entry in checked["schema_changes"])
-
-    untold = [table if column is None else f"{table}.{column}" for table, column in _schema_moves(now, before) if not told(table, column)]
+    untold = [table if column is None else f"{table}.{column}" for table, column in _schema_moves(now, before)
+              if not told(checked["schema_changes"], table, column)]
     if untold:
         raise ChangesError(f"the changes file has no entry under schema_changes for what came, went or changed its type: {', '.join(untold)}")
 

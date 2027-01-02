@@ -341,9 +341,10 @@ class ReleaseJobTests(unittest.TestCase):
     #   compared tables only, and "energiewende*" moves 433 of 2,664 rows of r14; seam=as above
     def test_a_moved_recipe_result_holds_the_release_until_it_is_named(self) -> None:
         moved = {**WORDS, "rows": [{"hits": 9}]}
-        for label, otherwise in (("term list", {"codebook_inputs": {**data_export.authored_inputs()["codebook_inputs"], "scripts/term_lists.json": "0" * 64}, "recipes": [moved]}),
-                                 ("its SQL", {"recipes_hash": "0" * 64, "recipes": [{**moved, "sql": "SELECT 9 AS hits"}]}),
-                                 ("dropped", {"recipes_hash": "0" * 64, "recipes": []})):
+        other, gone = ("Andere Ergebnisse veröffentlichter Auswertungen: r14-begriffe-quartal.", "Nicht mehr enthaltene Auswertungen: r14-begriffe-quartal.")
+        for label, note, otherwise in (("term list", other, {"codebook_inputs": {**data_export.authored_inputs()["codebook_inputs"], "scripts/term_lists.json": "0" * 64}, "recipes": [moved]}),
+                                 ("its SQL", other, {"recipes_hash": "0" * 64, "recipes": [{**moved, "sql": "SELECT 9 AS hits"}]}),
+                                 ("dropped", gone, {"recipes_hash": "0" * 64, "recipes": []})):
             with self.subTest(label):
                 self.publish_a_release(PUBLISHED)
                 self.tools.exported_otherwise = otherwise
@@ -351,7 +352,7 @@ class ReleaseJobTests(unittest.TestCase):
                 self.assertEqual((code, self.tools.steps()), (release_job.HELD, ["gate", "export"]), output)
                 self.assertIn("r14-begriffe-quartal", (self.root / "report.md").read_text(encoding="utf-8"))
                 draft = json.loads((self.root / "corrections-2027.01.18.json").read_text(encoding="utf-8"))
-                self.assertEqual(draft["summary"], "")
+                self.assertEqual((draft["summary"], draft["notes"][-1]), ("", note))
                 changes = self.work / "changes.json"
                 for authored, expected in (({"summary": "Ein Wort mehr."}, release_job.HELD), ({**draft, "summary": "Ein Wort mehr."}, 0)):
                     changes.write_text(json.dumps(authored), encoding="utf-8")
@@ -389,7 +390,9 @@ class ReleaseJobTests(unittest.TestCase):
                 draft = json.loads((self.root / "corrections-2027.01.18.json").read_text(encoding="utf-8"))
                 self.assertEqual([(entry["table"], entry["column"], entry["change"]) for entry in draft["schema_changes"]], asked)
                 filled = {**draft, "summary": "Neues Format.", "schema_changes": [{**entry, "description": "Neu."} for entry in draft["schema_changes"]]}
-                for authored, expected in (({"summary": "Neues Format."}, release_job.HELD), (filled, 0)):
+                for authored, expected in (({"summary": "Neues Format."}, release_job.HELD),
+                                           *([({**filled, "schema_changes": filled["schema_changes"][:1]}, release_job.HELD)] if len(asked) > 1 else []),
+                                           (filled, 0)):
                     changes.write_text(json.dumps(authored), encoding="utf-8")
                     code, output = self.main("run", "--changes", str(changes))
                     self.assertEqual(code, expected, output)

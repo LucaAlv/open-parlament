@@ -166,8 +166,8 @@ class Comparison:
     sittings: list[str]
     #: What else the two were made from differently, in German (``changed_inputs``).
     inputs: list[str]
-    #: The recipes whose published result another list or other SQL moved (``moved_results``).
-    results: list[str]
+    #: The recipes whose published result another list or other SQL moved, each with ANOTHER or GONE (``moved_results``).
+    results: dict[str, str]
     #: The entries a changed schema needs, without their descriptions (``release_changes.schema_entries``).
     schema: list[dict[str, Any]]
 
@@ -175,13 +175,14 @@ class Comparison:
     def nothing_new(self) -> bool:
         return not (self.figures or self.sittings or self.inputs or self.results or self.schema or self.changes.moved or self.changes.continued or self.changes.added)
 
-    def undescribed(self, authored: dict[str, Any] | None) -> tuple[list[str], list[dict[str, Any]]]:
-        """The moved recipe results and the schema changes a person's file says nothing about. The release script checks
-        its schema_changes one by one."""
+    def undescribed(self, authored: dict[str, Any] | None) -> tuple[dict[str, str], list[dict[str, Any]]]:
+        """The moved recipe results and the schema changes a person's file says nothing about."""
         if authored is None:
             return self.results, self.schema
         text = "\n".join([authored["summary"], *authored["notes"], *(f"{entry['table']} {entry['reason']}" for entry in authored["corrections"])])
-        return [result for result in self.results if result not in text], [] if authored["schema_changes"] else self.schema
+        described = authored["schema_changes"]
+        return ({recipe: how for recipe, how in self.results.items() if recipe not in text},
+                [entry for entry in self.schema if not (described if entry["change"] == "other" else release_changes.told(described, entry["table"], entry["column"]))])
 
     def unnamed(self, authored: dict[str, Any] | None) -> tuple[list[compare_store_values.Move], list[export_moves.Move]]:
         """What a person has to put into words, less what their changes file names: a value by its correction entry, a
@@ -208,14 +209,24 @@ def changed_inputs(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
     return changed
 
 
-def moved_results(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
-    """The recipes whose published result is gone, or is another one because its SQL or the term list changed. Any other
-    change comes from the rows of the tables, which are compared one by one."""
+#: What became of a recipe's published result, as the note of a changes file says it.
+ANOTHER, GONE = "Andere Ergebnisse veröffentlichter Auswertungen", "Nicht mehr enthaltene Auswertungen"
+
+
+def moved_results(before: dict[str, Any], after: dict[str, Any]) -> dict[str, str]:
+    """The recipes whose published result is GONE, or is ANOTHER while its SQL or the term list changed too (new sittings
+    can have moved it as well). Where neither changed, the rows of the tables moved it, which are compared one by one."""
     now = {recipe["id"]: recipe for recipe in after["recipes"]}
     terms_path = data_manifest.CODEBOOK_INPUT_FILES["terms"]
     other_words = before["codebook_inputs"].get(terms_path) != after["codebook_inputs"].get(terms_path)
-    return [recipe["id"] for recipe in before["recipes"] if (new := now.get(recipe["id"])) is None or new["rows"] != recipe["rows"] and (
-        new["sql"] != recipe["sql"] or other_words and "term_mentions" in recipe["sql"])]
+    moved = {}
+    for recipe in before["recipes"]:
+        new = now.get(recipe["id"])
+        if new is None:
+            moved[recipe["id"]] = GONE
+        elif new["rows"] != recipe["rows"] and (new["sql"] != recipe["sql"] or other_words and "term_mentions" in recipe["sql"]):
+            moved[recipe["id"]] = ANOTHER
+    return moved
 
 
 def in_german(figure: compare_store_values.Move) -> str:
@@ -393,7 +404,7 @@ class Release:
             path.replace(path.with_suffix(".old.json"))
         write_json(path, corrections_to_fill_in(found, figures, moved, fallen))
         names = [*(f"{name}: {count['old']} to {count['new']}" for name, count in fallen.items()), *(str(move) for move in (*figures, *moved)),
-                 *(f"another result of the recipe {result}" for result in found.results),
+                 *(f"recipe {recipe}: {'no longer there' if how == GONE else 'another result'}" for recipe, how in found.results.items()),
                  *(f"{entry['table']}{'.' + entry['column'] if entry['column'] else ''}: schema change ({entry['change']})" for entry in found.schema)]
         shown = "\n".join(f"- {name}" for name in names[:SHOWN_MOVES]) + (f"\n- and {len(names) - SHOWN_MOVES} more" if len(names) > SHOWN_MOVES else "")
         todo = (f"{path} names each of them. Fill in the summary and every reason and description (docs/data-changelog.md)" if first else
@@ -458,8 +469,9 @@ def corrections_to_fill_in(found: Comparison, figures: list[compare_store_values
     draft = drafted_changes(found)
     if figures:
         draft["notes"] = [*draft.get("notes", []), f"Geänderte Kennzahlen: {', '.join(map(in_german, figures))}."]
-    if found.results:
-        draft["notes"] = [*draft.get("notes", []), f"Andere Ergebnisse veröffentlichter Auswertungen: {', '.join(found.results)}."]
+    for how in (ANOTHER, GONE):
+        if recipes := [recipe for recipe, moved_how in found.results.items() if moved_how == how]:
+            draft["notes"] = [*draft.get("notes", []), f"{how}: {', '.join(recipes)}."]
     if found.schema:
         draft["schema_changes"] = found.schema
     if fallen:
