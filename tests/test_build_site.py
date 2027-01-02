@@ -1073,16 +1073,12 @@ class CurrentPulseOrderTests(unittest.TestCase):
                     "Protokolldossier",
                 ):
                     self.assertNotIn(retired, markup)
-                self.assertIn('href="#wochenvergleich"', markup)
-                self.assertIn(
-                    'href="protocols/plenarprotokoll-21-84.html">Neuestes Protokoll</a>', markup
-                )
+                self.assertIn('id="wochenvergleich"', markup)
 
     def test_header_is_the_week_identity(self) -> None:
-        # The page header names the sitting week, not one sitting: eyebrow, h1,
-        # one chip per sitting, the facts sentence and the two actions. The
-        # former hero's identity line, fact tiles and raw-source links are gone
-        # (the dossier carries them).
+        # The page header names the sitting week, not one sitting: h1, one chip per
+        # sitting and the facts sentence. The former hero's identity line, fact
+        # tiles and raw-source links are gone (the dossier carries them).
         protocol = self._protocol("21/84", "5799", "2026-06-12")
         protocol["verteildatum"] = "2026-06-15"
         protocol["xml_url"] = "https://dserver.bundestag.de/btp/21/21084.xml"
@@ -1090,23 +1086,17 @@ class CurrentPulseOrderTests(unittest.TestCase):
         markup = self._render_pulse([(protocol, [self._agenda_item(1, 1, ("SPD",))])])
         header = re.search(r'<header class="page-header">(.*?)</header>', markup, re.S).group(1)
 
-        # _render_pulse builds on 2026-09-15, fourteen ISO weeks after KW 24:
-        # the stale-archive state, whose age stands in the flag after the h1.
-        self.assertIn('<span class="eyebrow">Wochenübersicht</span>', header)
-        self.assertIn("<h1>Was der Bundestag in KW 24/2026 verhandelt hat</h1>", header)
+        # _render_pulse builds on 2026-09-15, fourteen ISO weeks after KW 24.
+        self.assertIn("<h1>Letzte Sitzungswoche: KW 24/2026</h1>", header)
         self.assertIn(
             '<a href="protocols/plenarprotokoll-21-84.html"><time datetime="2026-06-12">Fr 12.06.</time> · 21/84</a>',
             header,
         )
-        self.assertIn('<p class="stale-flag">Nicht aktuell: letzte Woche mit Dossier vor 14 Wochen</p>', header)
         self.assertIn(
             '<p class="week-facts">1 Rede in 1 Tagesordnungspunkt · 1 Sitzung, '
-            'letztes Protokoll 21/84 verteilt am <time datetime="2026-06-15">15.06.2026</time> · '
-            'Auswertung vom <time datetime="2026-09-15">15.09.2026</time>',
+            'letztes Protokoll 21/84 verteilt am <time datetime="2026-06-15">15.06.2026</time></p>',
             header,
         )
-        self.assertIn('<a href="#wochenvergleich">Wochenvergleich</a>', header)
-        self.assertIn('<a href="protocols/plenarprotokoll-21-84.html">Neuestes Protokoll</a>', header)
         for retired in ("BT-PlPr", "Sitzung vom", "metric-grid", "Drucksachen", "21084.xml", "Erzeugtes JSON", "lede-sources"):
             self.assertNotIn(retired, markup, msg=retired)
         self.assertNotIn("source-panel", markup)
@@ -3939,7 +3929,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
     def test_homepage_empty_and_undated_recovery_and_error_contracts(self) -> None:
         for rows in ([], [sitting("21/85", None)], [sitting("21/86", "invalid")]):
             with self.subTest(rows=rows):
-                markup = landing(rows, date(2026, 9, 15))
+                markup = landing(rows)
                 weekly = self._home_section(markup, "selected-week")
                 self.assertIn('Noch keine Woche auswertbar', weekly)
                 self.assertIn('href="overview.html">Sitzungen ansehen', weekly)
@@ -3953,7 +3943,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     self.assertIn('Noch kein Sitzungsprotokoll verfügbar', latest)
                     self.assertNotIn('Sitzungsprotokoll öffnen', latest)
                 with self.assertRaises(ValueError):
-                    landing(rows, date(2026, 9, 15), week=(2026, 1))
+                    landing(rows, week=(2026, 1))
 
     def test_homepage_comparison_promises_follow_weekly_eligibility(self) -> None:
         for gap in (None, 12, 13):
@@ -3966,18 +3956,18 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 weekly = self._home_section(home, "selected-week")
                 eligible = gap == 12
                 self.assertEqual('mit Vergleich zur vorherigen erfassten Woche' in weekly, eligible)
-                self.assertEqual('Wochenübersicht und Vergleich öffnen' in weekly, eligible)
+                self.assertEqual('Themen und Wochenvergleich öffnen' in weekly, eligible)
                 if not eligible:
-                    self.assertIn('Wochenübersicht öffnen', weekly)
+                    self.assertIn('Themen der Woche öffnen', weekly)
                 pulse = puls_page.page(entries, today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
                 self.assertIn('id="wochenvergleich"', pulse)
                 self.assertEqual('Noch keine Vergleichswoche' not in pulse, eligible)
 
-    def test_homepage_running_year_boundary_and_partial_week(self) -> None:
+    def test_homepage_year_boundary_and_partial_week(self) -> None:
         rows = [sitting("21/100", "2027-01-01"), sitting("21/101", None)]
-        markup = landing(rows, date(2027, 1, 1), coverage=coverage_of({"21/100": "2027-01-01"}, {}))
+        markup = landing(rows, coverage=coverage_of({"21/100": "2027-01-01"}, {}))
         weekly = self._home_section(markup, "selected-week")
-        self.assertIn('KW 53/2026 · 1 Sitzung bisher erfasst', weekly)
+        self.assertIn('KW 53/2026 · 1 Sitzung<', weekly)
         self.assertIn('<time datetime="2026-12-28">28.12.2026</time>', weekly)
         self.assertIn('<time datetime="2027-01-03">03.01.2027</time>', weekly)
         self.assertIn('1 Sitzung ohne Datum nicht berücksichtigt', weekly)
@@ -4018,7 +4008,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 self.assertIn(pulse_html.format_count(count, 'Sitzung', 'Sitzungen'), weekly)
                 for datum in (start, end):
                     self.assertIn(f'datetime="{datum}"', weekly)
-                self.assertEqual('Ausgewählte Woche' in weekly, week is not None)
+                self.assertEqual('Ausgewählte Sitzungswoche' in weekly, week is not None)
                 self.assertIn('href="protocols/plenarprotokoll-21-84.html"', self._home_section(markup, "latest-sitting"))
                 self.assertNotIn('protocols/plenarprotokoll-21-99.html', markup)
                 self.assertEqual(len(re.findall(r'<a href="protocols/', pulse.decode().split('<nav class="week-chips"')[1].split('</nav>')[0])), count)
@@ -4133,9 +4123,8 @@ class BuildClockAndWeekTests(unittest.TestCase):
         self.assertEqual(pinned, via_epoch)
         other_day = puls_page.page(entries, database_href=None, today=date(2026, 6, 16), week=(2026, 24))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
         other_week = puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 21))
-        self.assertNotEqual(pinned, other_day)
-        self.assertIn("Stand: 1 Sitzung", other_day)
-        self.assertIn("KW 21/2026 verhandelt hat", other_week)
+        self.assertEqual(pinned, other_day)  # without a calendar nothing on the page follows the build date
+        self.assertIn("<h1>Ausgewählte Sitzungswoche: KW 21/2026</h1>", other_week)
 
     def test_render_front_page_fails_on_a_bad_epoch_and_on_an_unknown_week_even_for_an_empty_archive(self) -> None:
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "gestern"}):
@@ -4871,9 +4860,8 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             plain = (plain_dir / "puls.html").read_text(encoding="utf-8")
             self.assertIn("20/999", first)
             self.assertIn("KW 20/2024", first)
-            self.assertIn('Auswertung vom <time datetime="2026-09-17">17.09.2026</time>', first)
             self.assertEqual(first, second)
-            self.assertNotEqual(plain, first)
+            self.assertEqual(plain, first)  # the same week, and nothing on the page follows the build date
             plain_dossier = (plain_dir / "protocols" / "plenarprotokoll-20-999.html").read_text(encoding="utf-8")
             pinned_dossier = (first_dir / "protocols" / "plenarprotokoll-20-999.html").read_text(encoding="utf-8")
             self.assertEqual(plain_dossier, pinned_dossier)
@@ -5325,60 +5313,52 @@ class WeekRadarPageTests(unittest.TestCase):
 
     # -- header -----------------------------------------------------------
 
-    def test_header_running_week(self) -> None:
-        markup = self._render(today=date(2026, 6, 11))
-        header = re.search(r'<header class="page-header">(.*?)</header>', markup, re.S).group(1)
-        self.assertIn('<span class="eyebrow">Wochenübersicht</span>', header)
-        self.assertIn("<h1>Was der Bundestag in KW 24/2026 bisher verhandelt hat</h1>", header)
+    # Value: protects=the page head reads the same on every build date, so no reader meets a word that was true only on
+    #   the day of the build (DESIGN.md "Aktuell never promises today"); fails_when=the heading or the facts line follows
+    #   the build date again, or one of the five words comes back; why_new=the head had four wordings by build date; seam=none
+    def test_header_has_one_wording_for_every_build_date(self) -> None:
+        heads = set()
+        for today in (date(2026, 6, 11), date(2026, 6, 16), date(2026, 7, 7), date(2026, 12, 1)):  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+            markup = self._render(today=today)
+            heads.add(re.search(r'<header class="page-header">(.*?)</header>', markup, re.S).group(1))
+            visible = re.sub(r"<(style|script)\b.*?</\1>|<[^>]+>", " ", markup, flags=re.S)
+            self.assertNotRegex(visible, r"(?i)\b(heute|gerade|jetzt|läuft|l&auml;uft|bisher)\b")
+        self.assertEqual(len(heads), 1)
+        header = heads.pop()
+        self.assertIn("<h1>Letzte Sitzungswoche: KW 24/2026</h1>", header)
         self.assertIn(
-            '29 Reden in 9 Tagesordnungspunkten · Stand <time datetime="2026-06-11">11.06.2026</time>: '
-            "3 Sitzungen erfasst, Woche l&auml;uft",
+            '<p class="week-facts">29 Reden in 9 Tagesordnungspunkten · 3 Sitzungen, letztes Protokoll 21/84 vom '
+            '<time datetime="2026-06-12">12.06.2026</time></p>',
             header,
         )
-        self.assertNotIn("Auswertung vom", header)
-        self.assertNotIn("Datenstand", header)
+        self.assertIn("<title>open-parlament · Aktuell</title>", markup)
 
-    def test_header_past_week_within_one_iso_week(self) -> None:
-        markup = self._render(today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
-        header = re.search(r'<header class="page-header">(.*?)</header>', markup, re.S).group(1)
-        self.assertIn('<span class="eyebrow">Wochenübersicht</span>', header)
-        self.assertIn("<h1>Was der Bundestag in KW 24/2026 verhandelt hat</h1>", header)
-        self.assertIn(
-            "29 Reden in 9 Tagesordnungspunkten · Stand: 3 Sitzungen, letztes Protokoll 21/84 vom "
-            '<time datetime="2026-06-12">12.06.2026</time> · Auswertung vom <time datetime="2026-06-16">16.06.2026</time>',  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
-            header,
-        )
-
-    def test_header_older_week_leads_with_its_age(self) -> None:
-        # KW 24/2026 seen from KW 28: four ISO weeks, an ordinary sitting break.
-        markup = self._render(today=date(2026, 7, 7))
-        header = re.search(r'<header class="page-header">(.*?)</header>', markup, re.S).group(1)
-        self.assertIn('<span class="eyebrow">Wochenübersicht</span>', header)
-        self.assertIn("Letzte Woche mit Dossier: vor 4 Wochen · 29 Reden in 9 Tagesordnungspunkten · 3 Sitzungen, letztes Protokoll 21/84 vom", header)
-        self.assertIn('Auswertung vom <time datetime="2026-07-07">07.07.2026</time>', header)
-        self.assertNotIn("stale-flag", header)
-        # A build dated before the week renders as a past week and warns.
+    def test_a_build_dated_before_the_week_warns(self) -> None:
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            early = puls_page.page(
-                self._week(), database_href=None, today=date(2026, 6, 1), coverage=complete_coverage(self._week()))
-        self.assertIn("Stand: 3 Sitzungen", early)
+            self._render(today=date(2026, 6, 1))
+            puls_page.page(self._week(), database_href=None, today=date(2026, 6, 1))
         self.assertIn("warning: [puls] Auswertung liegt vor der ausgewählten Woche", stderr.getvalue())
 
-    # Value: protects=a week older than STALE_AFTER_WEEKS is flagged as not current in text right after the h1, outside it, and the facts line does not repeat the age; fails_when=the age stays only in the muted facts line, the flag lands inside the heading's accessible name, or a running or recent week is flagged; why_new=the h1 read as current for a months-old week; seam=none; no_claim=visual contrast of the flag
-    def test_header_flags_a_stale_week_after_the_h1(self) -> None:
-        stale = self._render(today=date(2026, 7, 14))
-        header = re.search(r'<header class="page-header">(.*?)</header>', stale, re.S).group(1)
-        self.assertIn(
-            '<h1>Was der Bundestag in KW 24/2026 verhandelt hat</h1>'
-            '<p class="stale-flag">Nicht aktuell: letzte Woche mit Dossier vor 5 Wochen</p>',
-            header,
-        )
-        facts_line = re.search(r'<p class="week-facts">(.*?)</p>', header, re.S).group(1)
-        self.assertTrue(facts_line.startswith("29 Reden in 9 Tagesordnungspunkten · 3 Sitzungen, letztes Protokoll"))
-        self.assertNotIn("vor 5 Wochen", facts_line)
-        self.assertIn(".stale-flag {", stale)
-        for today in (date(2026, 6, 11), date(2026, 6, 16), date(2026, 7, 7)):  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
-            self.assertNotIn('class="stale-flag"', self._render(today=today), msg=today)
+    # Value: protects=the page says when a Sitzung appears, and for a week whose planned last day lies after its newest
+    #   stored Sitzung says what is planned and what is evaluated instead; fails_when=an unfinished week claims the
+    #   ordinary delay, a finished one claims a gap, or the sentence needs a calendar; why_new=the page printed "Woche
+    #   läuft" for it; seam=puls.page
+    def test_the_page_gives_the_delay_or_the_planned_end(self) -> None:
+        delay = ("Eine Sitzung erscheint hier, wenn ihre Sitzungswoche abgeschlossen und das Protokoll veröffentlicht "
+                 "ist, üblicherweise bis zu 6 Tage danach.")
+        calendar = {"version": 1, "years": {"2026": [["2026-06-08", "2026-06-12"]]}}
+        for entries, cache, expected in (
+            (self._week(), None, delay),
+            (self._week(), calendar, delay),
+            (self._week()[1:], {"version": 1, "years": {"2026": [["2026-06-22", "2026-06-26"]]}}, delay),
+            (self._week()[1:], calendar, "Geplant ist die Sitzungswoche bis 12. Juni 2026, ausgewertet sind die Sitzungen bis 11.06.2026."),
+        ):
+            with self.subTest(expected=expected[:12], sittings=len(entries)):
+                with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
+                    markup = puls_page.page(entries, today=date(2026, 6, 14), sitzungskalender_cache=cache)
+                text = re.sub(r"<[^>]+>", "", markup)
+                self.assertIn(expected, text)
+                self.assertEqual(delay in text, expected == delay)
 
     def test_header_uses_verteildatum_when_the_newest_protocol_has_one(self) -> None:
         entries = self._week()
@@ -5399,7 +5379,6 @@ class WeekRadarPageTests(unittest.TestCase):
                 ("protocols/plenarprotokoll-21-84.html", '<time datetime="2026-06-12">Fr 12.06.</time> · 21/84'),
             ],
         )
-        self.assertIn('<a href="protocols/plenarprotokoll-21-84.html">Neuestes Protokoll</a>', markup)
 
     def test_undated_sittings_are_noted_and_warned_about(self) -> None:
         entries = self._week()
@@ -5519,7 +5498,7 @@ class WeekRadarPageTests(unittest.TestCase):
     def test_trace_links_only_the_earlier_occurrence(self) -> None:
         rows = self._rows(self._section(self._render(), "radar"))
         self.assertIn(
-            '<p class="radar-trace">Fortgesetzt: <a href="protocols/plenarprotokoll-21-80.html#top-1">1. Beratung in KW 21/2026</a> &rarr; Beratung diese Woche</p>',
+            '<p class="radar-trace">Fortgesetzt: <a href="protocols/plenarprotokoll-21-80.html#top-1">1. Beratung in KW 21/2026</a> &rarr; Beratung in KW 24/2026</p>',
             rows[1],
         )
         self.assertEqual(sum("radar-trace" in row for row in rows), 1)
@@ -5703,8 +5682,7 @@ class WeekRadarPageTests(unittest.TestCase):
 
     def test_content_hiding_rules_are_screen_scoped(self) -> None:
         # Print must keep every block: display:none is only allowed inside a
-        # screen or max-width media block, on pseudo-elements, or on the page
-        # actions in print.
+        # screen or max-width media block, or on pseudo-elements.
         markup = self._render()
         css = re.search(r"<style>(.*?)</style>", markup, re.S).group(1)
         for query, body in re.findall(r"@media([^{]*)\{((?:[^{}]*\{[^{}]*\})*)\s*\}", css, re.S):
@@ -5713,7 +5691,7 @@ class WeekRadarPageTests(unittest.TestCase):
             for selector, rules in re.findall(r"([^{}]+)\{([^{}]*)\}", body):
                 if "display:none" in rules.replace(" ", ""):
                     self.assertTrue(
-                        "::before" in selector or "::after" in selector or ".page-actions" in selector,
+                        "::before" in selector or "::after" in selector,
                         msg=f"@media{query.strip()} hides {selector.strip()}",
                     )
         self.assertIn("@media print", css)
@@ -5852,14 +5830,13 @@ class SittingCoveragePagesTests(unittest.TestCase):
         for today, missing, expected in (
             (date(2026, 12, 22), gap, f"2 von 3 Sitzungen {only}"),
             (date(2026, 12, 22), None, f"2 Sitzungen {only}"),
-            (date(2026, 12, 22), elsewhere, "2 Sitzungen erfasst"),
-            (date(2026, 12, 13), gap, f"2 von 3 Sitzungen {only}, Woche läuft"),
-            (date(2026, 12, 13), None, f"2 Sitzungen {only}, Woche läuft"),
-            (date(2026, 12, 13), {}, "2 Sitzungen bisher erfasst"),
+            (date(2026, 12, 22), elsewhere, "2 Sitzungen"),
+            (date(2026, 12, 13), gap, f"2 von 3 Sitzungen {only}"),
+            (date(2026, 12, 13), {}, "2 Sitzungen"),
         ):
             with self.subTest(today=today, missing=missing):
                 rows = [sitting(number, day) for number, day in week.items()]
-                markup = landing(rows, today, coverage=coverage_of(week, missing, today))
+                markup = landing(rows, coverage=coverage_of(week, missing, today))
                 self.assertIn(f'<p class="home-meta">KW 50/2026 · {expected}</p>', markup)
 
     # Value: protects=a Personenseite names the missing Sitzungen of the Wahlperioden its person belongs to, newest first; fails_when=a Wahlperiode known only from a Rede, a Beitrag, a Stimme, a Mandat or the Überblick is left out, or the gap of a Wahlperiode the page does not show is named; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
@@ -6015,45 +5992,29 @@ class PulsCoverageTests(unittest.TestCase):
     def _band(markup: str) -> str:
         return re.search(r'<section class="week-compare".*?</section>', markup, re.S).group(0)
 
-    # Value: protects=the header names the week's missing Sitzungen in every age of the week; fails_when=one branch of week_header_facts prints the bare count on an incomplete build or a note on a complete one; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
-    def test_header_counts_in_every_age_of_the_week(self) -> None:
+    # Value: protects=the header names the week's missing Sitzungen; fails_when=the facts line prints the bare count on an incomplete build or a note on a complete one; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
+    def test_header_counts_name_the_missing_sitzungen(self) -> None:
         gap = {"21/83": "2026-06-11"}
-        ages = (
-            ("running", date(2026, 6, 14), "Stand 14.06.2026: {}, Woche l&auml;uft"),
-            ("last", date(2026, 6, 16), "Stand: {}, letztes Protokoll 21/84"),  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
-            ("older", date(2026, 6, 23), "Letzte Woche mit Dossier: vor 2 Wochen · 2 Reden in 2 Tagesordnungspunkten · {}, letztes Protokoll 21/84"),
-            ("stale", date(2026, 7, 14), "2 Reden in 2 Tagesordnungspunkten · {}, letztes Protokoll 21/84"),
-        )
-        for age, today, frame in ages:
-            complete = "2 Sitzungen erfasst" if age == "running" else "2 Sitzungen"
-            for missing, sittings in ((gap, f"2 von 3 Sitzungen {self.ONLY}"), (None, f"2 Sitzungen {self.ONLY}"), ({}, complete)):
-                with self.subTest(age=age, sittings=sittings):
-                    header = self._header(self._page(self.WEEK, missing, today=today))
-                    self.assertIn(frame.format(sittings), header)
-                    self.assertEqual("Nicht aktuell: letzte Woche mit Dossier vor 5 Wochen" in header, age == "stale")
+        for missing, sittings in ((gap, f"2 von 3 Sitzungen {self.ONLY}"), (None, f"2 Sitzungen {self.ONLY}"), ({}, "2 Sitzungen")):
+            with self.subTest(sittings=sittings):
+                header = self._header(self._page(self.WEEK, missing))
+                self.assertIn(f"2 Reden in 2 Tagesordnungspunkten · {sittings}, letztes Protokoll 21/84", header)
 
-    # Value: protects=a newer Sitzungswoche without any Dossier neither counts into the shown week nor lets the page call the shown week the last one with a Sitzung; fails_when=the age says "mit Sitzung" or the newer week's gap reaches the header; why_new=the store of 2026-12-22 has this state; seam=none
+    # Value: protects=a newer Sitzungswoche without any Dossier does not count into the shown week; fails_when=the newer week's gap reaches the header; why_new=the store of 2026-12-22 has this state; seam=none
     def test_a_newer_week_without_a_dossier_leaves_the_header_figures_alone(self) -> None:
         header = self._header(self._page(self.WEEK, {"21/85": "2026-06-17"}, today=date(2026, 6, 23)))
-        self.assertIn("Letzte Woche mit Dossier: vor 2 Wochen", header)
         self.assertIn(" · 2 Sitzungen, letztes Protokoll 21/84", header)
-        self.assertNotIn("mit Sitzung", header)
         self.assertNotIn(" von ", header)
 
-    # Value: protects=a week chosen with --week is never called the last one with a Dossier while a newer one has some; fails_when=the header of an older week reads "letzte Woche mit Dossier" or carries the "Nicht aktuell" flag, or the newest week, chosen or not, loses either; why_new=`--week 2026-24 --today 2026-12-22` called KW 24 the last week although KW 50 had three Dossiers; seam=none
+    # Value: protects=a week chosen with --week is never called the last one while a newer one has a Dossier; fails_when=the heading of an older week reads "Letzte Sitzungswoche", or the newest week, chosen or not, loses it; why_new=`--week 2026-24 --today 2026-12-22` called KW 24 the last week; seam=none
     def test_an_older_chosen_week_is_not_called_the_last_one(self) -> None:
         dossiers = {**self.WEEK, "21/115": "2026-12-10"}  # KW 24 and KW 50
-        frame = "{} · 2 Reden in 2 Tagesordnungspunkten · 2 Sitzungen, letztes Protokoll 21/84"
-        for today, age in ((date(2026, 12, 22), 28), (date(2026, 6, 23), 2)):
-            with self.subTest(today=today):
-                header = self._header(self._page(dossiers, {}, today=today, week=(2026, 24)))
-                self.assertIn(frame.format(f"Ausgewählte Woche: vor {age} Wochen"), header)
-                self.assertNotIn("etzte Woche mit Dossier", header)
-                self.assertNotIn("Nicht aktuell", header)
+        header = self._header(self._page(dossiers, {}, today=date(2026, 12, 22), week=(2026, 24)))
+        self.assertIn("<h1>Ausgewählte Sitzungswoche: KW 24/2026</h1>", header)
+        self.assertNotIn("Letzte Sitzungswoche", header)
         for week in (None, (2026, 24)):
             with self.subTest(week=week):
-                self.assertIn("Letzte Woche mit Dossier: vor 2 Wochen", self._header(self._page(self.WEEK, {}, today=date(2026, 6, 23), week=week)))
-                self.assertIn("Nicht aktuell: letzte Woche mit Dossier vor 5 Wochen", self._header(self._page(self.WEEK, {}, today=date(2026, 7, 14), week=week)))
+                self.assertIn("<h1>Letzte Sitzungswoche: KW 24/2026</h1>", self._header(self._page(self.WEEK, {}, week=week)))
 
     # Value: protects=the line under the Wochenvergleich heading shows each side's own gap; fails_when=one side's gap is dropped or put on the other, or the note is missing with a gap or present without one; why_new=the two weeks can miss Sitzungen independently; seam=none
     def test_comparison_line_shows_each_sides_own_gap(self) -> None:

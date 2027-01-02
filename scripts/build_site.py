@@ -35,7 +35,7 @@
 # Which code writes which part of the website:
 #
 #   index.html           ``render/pages/home.py``        explanatory home page
-#   puls.html            ``render/pages/puls.py``    "Wochenübersicht": week radar + Wochenvergleich
+#   puls.html            ``render/pages/puls.py``    "Aktuell": week radar + Wochenvergleich
 #   overview.html        ``render/pages/sitzungen.py``   dossier cards
 #   sources.html         ``render/pages/quellen.py``  sources and method transparency
 #   bundestag.html       ``render/pages/bundestag.py``     how the Bundestag works (GG, GOBT)
@@ -4484,8 +4484,8 @@ def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, s
 # ---------------------------------------------------------------------------
 # Build clock (``render.common.resolve_today``) and week selection for puls.html.
 #
-# The homepage and puls.html describe periods using the same build clock
-# ("Auswertung vom", "vor N Wochen", running vs. past week). The clock is
+# The clock picks the planned Sitzungswoche a reader without JavaScript sees on
+# puls.html; no page prints the build date or a state that follows it. It is
 # injectable so tests and CI builds are reproducible: --today, else the
 # SOURCE_DATE_EPOCH convention (UTC, reproducible-builds.org), else the wall
 # clock at call time. --week pins the sitting week instead of "newest".
@@ -5391,7 +5391,6 @@ def render_site(
         home.page(
             rows.sittings,
             features=features,
-            today=today,
             recipe_count=data_recipes.recipe_count_word(),
             database_page_href=database_page_href,
             data_stand=data_stand,
@@ -5686,7 +5685,7 @@ def warn_deprecated_feature_configuration(args: argparse.Namespace, *, root: Pat
 # Capability introspection exits before touching the network or output tree.
 def print_capability_table(selection: EnrichmentSelection) -> None:
     print("Feste öffentliche Bereiche")
-    print("  Wochenübersicht, Sitzungen, Gesetzesvorhaben, Abgeordnete, Quellen")
+    print("  Aktuell, Sitzungen, Gesetzesvorhaben, Abgeordnete, Quellen")
     print("\nOptionale Datenerfassung")
     for enrichment_id, enrichment in ENRICHMENT_REGISTRY.items():
         state = "ausgewählt" if enrichment_id in selection else "nicht ausgewählt"

@@ -1347,7 +1347,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         ),
         "depends_on": None,
         "caveat": (
-            "Jede Zeile zählt die ganze Kalenderwoche, wie der Kopf der Seite „Wochenübersicht“. Der „Wochenpuls“ dort zählt nur die gemeinsamen "
+            "Jede Zeile zählt die ganze Kalenderwoche, wie der Kopf der Seite „Aktuell“. Der „Wochenpuls“ dort zählt nur die gemeinsamen "
             "Wochentage, wenn die beiden verglichenen Wochen verschieden viele Sitzungen und mindestens einen gemeinsamen Sitzungstag haben. "
             "Der Datensatz enthält nur Sitzungen mit veröffentlichtem Protokoll: Die neueste Woche kann deshalb unvollständig sein. In einer "
             "älteren Woche fehlt eine Sitzung, die in coverage_exclusions steht. Endet eine Protokolldatei vor dem Ende ihrer Sitzung, fehlen "
@@ -1360,7 +1360,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "SQLite-Versionen. Das Protokoll druckt einen unterbrochenen Tagesordnungspunkt in mehreren Teilen. Als ein Punkt "
             "zählen die Teile einer Sitzung mit derselben Bezeichnung und derselben Überschrift, ebenso ein Teil ohne Überschrift oder "
             "mit „(Fortsetzung der Aussprache)“ und der letzte Punkt derselben Bezeichnung davor. Sitzungen ohne Datum fehlen. "
-            "Eine Woche mit Sitzungen zweier Wahlperioden hätte zwei Zeilen, die „Wochenübersicht“ zeigt dann ihre Summe. Reihenfolge: Wahlperiode absteigend, "
+            "Eine Woche mit Sitzungen zweier Wahlperioden hätte zwei Zeilen, die Seite „Aktuell“ zeigt dann ihre Summe. Reihenfolge: Wahlperiode absteigend, "
             "dann die jüngste Woche zuerst."
         ),
     },

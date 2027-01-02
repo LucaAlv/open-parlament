@@ -1918,7 +1918,8 @@ class RenderTests(unittest.TestCase):
         self.assertTrue(radar["rows"], "the fixture has a ranked speech")
         row = radar["rows"][0]
         self.assertEqual(row["politikfelder"], ["Verkehr"])
-        markup = puls_page.render_radar_section(radar, {"speech_count": 1}, build.publication_selection())
+        markup = puls_page.render_radar_section(
+            radar, {"speech_count": 1}, build.publication_selection(), week=(2026, 24))
         self.assertIn('data-radar-chip="Verkehr"', markup)
         self.assertIn('<li class="pf-tag">Verkehr</li>', markup)
         self.assertIn("data-politikfelder='[&quot;Verkehr&quot;]'", markup)

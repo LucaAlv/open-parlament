@@ -22,11 +22,14 @@ Aktuell tells a returning visitor what the last Sitzungswoche was about. It has 
 ## Decisions
 
 1. **The order on the page follows "Return mode rules" in `DESIGN.md`:** heading, Stand line, next planned Sitzungswoche, newest vote, largest item. The sentence on the delay stands below them.
-2. **The Politikfeld filter goes, the Politikfelder stay as text in every row.** The list has 5 to 8 rows. `DESIGN.md` puts a filter above its list, which would push the largest item off the first screen, and asks for a select from seven options on, so the filter would change its form from week to week. Runner-up: a select above the rows.
+2. **The Politikfeld filter goes, the Politikfelder stay as text in every row.** Over all 279 stored weeks the list has 1 to 8 rows [m], which a reader scans faster than they set a filter, and the filter would stand above the largest item and push it off the first screen. Runner-up: a select above the rows, because this is the only place that looks up a week by topic.
 3. **"Wer sprach" becomes names with their Fraktion bar and a count,** in the order of the seats. The stacked bar tells its parts apart by colour alone, which `DESIGN.md` rules out.
 4. **The five cards become sections on the ground.** Figures to compare are tables, the Redeanteil and the weeks are share lines.
 5. **No release, no overdue gap.** The due date comes with the release job. Until then the Stand line says "lokaler Build", like every other page.
-6. **A vote whose direction is not established** takes the wording recommended in `docs/plans/vote-page-states.md` (a): the Beschlussempfehlung is named, and one sentence says what is not known. The ballots are drawn either way, because a card shows what was cast.
+6. **A vote whose direction is not established** takes the wording recommended in `docs/plans/vote-page-states.md` (a): the Beschlussempfehlung is named, and one sentence says what is not known. The ballots are drawn either way, because a card shows what was cast. `strip()` refuses a vote without a direction on purpose, so the Vote lead says itself which votes may be drawn: a vote on the Vorlage itself (454 votes, `derive.abstimmungsgegenstand`) has no recommendation that could be inverted and is drawn plain; only a Beschlussempfehlung of unknown direction gets the sentence.
+7. **The newest vote** is the latest date and, among votes of one day, the first on the Bundestag's list (`rank`). That list mostly runs newest first [m], so it is the last vote of the day.
+8. **A group of equal motions keeps its equal weight.** KW 51/2026 opens with five Anträge of which none may lead. The heading is the type label with the link ("Antrag · Beratung · 5 Anträge gemeinsam"), the titles follow as a list of equals.
+9. **Order of the sections:** newest vote, "Meiste Reden", "Sitzungen", Wochenvergleich. The Sitzungen stand below the topics, because the largest item belongs on the first screen.
 
 ## 1. Inventory
 
@@ -42,12 +45,16 @@ Aktuell tells a returning visitor what the last Sitzungswoche was about. It has 
 | Links "Wochenvergleich" and "Neuestes Protokoll" | gone: the second names the last Protokoll of the shown week, which is false for a chosen older week, and the Sitzungen are linked beside it | 1 |
 | Line on the next Sitzungswoche (`sitzungskalender.py`) | the same mechanism; "Nächste geplante Sitzungswoche:" and "Geplante Sitzungswoche:" | 1, script to `site.js` in 2 |
 | Radar rows `#thema-<n>` | `lists.rows` with the date first, the title as heading, a share line, the speakers by Fraktion | 2 |
+| Trace "Fortgesetzt: … → …", sibling titles, "namentlich abgestimmt" | the same, in the row | 2 |
+| Method note of the radar with its denominator, cut note of the radar | the same sentences, as notes under the heading | 2 |
+| Note on Sitzungen without a date | the same sentence, in "Sitzungen" | 2 |
 | Politikfeld filter and chips | the tags as text | 2 |
 | KI-Zusammenfassung in a row | gone: not in v1, the store holds none | 2 |
 | "Außerdem, nicht als Thema gerankt" | the same sentence as a note | 2 |
+| "Verglichen werden …", each week's missing Sitzungen, the weekdays both weeks share | the same sentences above the table; without them its figures contradict "Sitzungen" | 2 |
 | Wochenpuls (three tiles) | table: this week, the week before, the change | 2 |
 | Sparkline and "Verlauf als Tabelle" | "Reden je Woche": one share line per week, with the missing Reden in words | 2 |
-| Redeanteil | share lines in the Fraktion's colour, in seat order, then the other roles in `f-none` | 2 |
+| Redeanteil with its shift in percentage points | share lines in the Fraktion's colour, in seat order, the shift in words; a Fraktion the Wahlperiode's seat order does not name (FDP beside a week of the 21.) follows by its share, then the other roles in `f-none` | 2 |
 | Debattenprofil | table, each type linked to its explanation | 2 |
 | "Wieder auf der Tagesordnung" | `lists.rows`, date of the latest call first, both calls linked | 2 |
 | Votes card `#abstimmungen` | the sentence under the Vote lead and the counts in the Sitzung rows | 2 |
@@ -64,8 +71,10 @@ Aktuell tells a returning visitor what the last Sitzungswoche was about. It has 
 | Finished | the sentence on the delay, word for word from `DESIGN.md` |
 | Newest stored Sitzung lies before the last planned day of its week | instead of it: "Geplant ist die Sitzungswoche bis 18. Dezember 2026, ausgewertet sind die Sitzungen bis 16.12.2026." True on any day, so it does not go stale |
 | Not in the calendar, or no calendar | the sentence on the delay |
+| A Sitzung inside the week is missing | "2 von 3 Sitzungen (nur Sitzungen mit Dossier)" in the facts and in the lines of the weeks, as today |
+| The feature `votes` is off | no Vote lead, no sentence on votes, as today's card |
 | A Protokoll cut short | the cut notes, wording unchanged, at the figures they qualify |
-| No vote in the week | "In KW 48/2026 gab es keine namentliche Abstimmung." and the newest vote below its older date. Where the votes or the Sitzungen of the week are incomplete: "Die Abstimmungen aus KW 48/2026 sind noch nicht vollständig abgerufen." |
+| No vote in the week | "In KW 48/2026 gab es keine namentliche Abstimmung." and the newest vote below its older date. Where the votes or the Sitzungen of the week are incomplete, or its last planned day has no stored Sitzung: "Die Abstimmungen aus KW 48/2026 sind noch nicht vollständig abgerufen." |
 | No vote in the store | a gap in place of the Vote lead |
 | No week before within reach | the figures without a comparison, and why |
 | No store, or no dated Sitzung | a gap and a link to Sitzungen |
@@ -82,11 +91,13 @@ All 22 weeks of the 2026 calendar that the store holds ended with a Sitzung on t
 
 ## 4. Order of work
 
-**PR 1, words.** On the old look. Also: "→ 2. Beratung diese Woche" becomes "in KW 51/2026", "Aktuelle Stunde · Aktuelle Stunde" is printed once, "bisher" goes, the planned weeks that the store holds no longer count as "noch nicht ausgewertet" (item 5 of "Puls outward"), and "DIP-API-Daten ergänzen jede Sitzung" goes from three pages.
+**PR 1, words.** On the old look. Also: "→ 2. Beratung diese Woche" becomes "in KW 51/2026", "Aktuelle Stunde · Aktuelle Stunde" is printed once, "bisher" goes, the planned weeks that the store holds no longer count as "noch nicht ausgewertet" (item 5 of "Puls outward"; the embedded weeks carry the mark, because the browser counts again), a reader inside the shown week gets the planned week after it, and "DIP-API-Daten ergänzen jede Sitzung" goes from three pages. The other places that name the page follow in the same pull request: the feed's channel title, the old header's nav, the query texts on Daten, and the week line of the start page, which gets one wording too.
 
 **PR 2, look.** `compare_page_content.py` between the pages of PR 1 and PR 2, every difference explained by the inventory. New words are only: the Vote lead, the sentence on votes, the headings of the tables, the per-Sitzung counts (the ones `overview.html` prints).
 
 **Done:** tests, the browser check, and a look at 375 and 1280 px, light and dark, for a finished week, an unfinished one, one with a cut Protokoll and no week at all.
+
+Registers to update in PR 2: `NOT_RESTYLED`, `code_rules_baseline.json`, "Not built yet" for the Vote lead in `DESIGN.md`, `specimen.py`, the three browser checks of the page, `docs/project-documentation.md`, README, CONTRIBUTING.
 
 ## Not in this plan
 

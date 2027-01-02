@@ -61,7 +61,7 @@ def build(entries, *, today=date(2026, 9, 15), week=None, **kwargs):
 
 
 def radar_week() -> list[dict]:
-    return page_tests.WeekRadarPageTests("test_header_running_week")._week()
+    return page_tests.WeekRadarPageTests("test_header_has_one_wording_for_every_build_date")._week()
 
 
 def long_archive(weeks: int = 14) -> list[dict]:
@@ -250,7 +250,7 @@ class RssTests(unittest.TestCase):
             self.assertTrue(item.find("link").text.startswith(SITE + "protocols/"))
             self.assertEqual(item.find("guid").get("isPermaLink"), "false")
         channel = root.find("channel")
-        self.assertEqual(channel.find("title").text, "open-parlament · Wochenübersicht")
+        self.assertEqual(channel.find("title").text, "open-parlament · Aktuell")
         self.assertEqual(channel.find("link").text, SITE + "puls.html")
         self.assertEqual(channel.find("language").text, "de")
 

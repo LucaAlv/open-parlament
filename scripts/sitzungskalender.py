@@ -3,7 +3,7 @@
 The calendar marks whole weeks, never sitting days, so this module only ever
 says "Sitzungswoche". It reads the official ``.ics`` files linked from the
 calendar page, keeps a small cache (``data/sitzungskalender.json``) and renders
-the "Nächste Sitzungswoche" line of the puls.html header.
+the line on the next planned Sitzungswoche in the puls.html header.
 
 Source format: verified against the real calendar by the fresh online build of
 2026-11-12: 43 Sitzungswochen from 2 .ics files (22 for 2026, 21 for 2027), one
@@ -26,7 +26,7 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Container
 from urllib.parse import urljoin, urlparse
 
 import validate_dip_protocol as dip
@@ -375,18 +375,27 @@ def range_text(start: date, last: date) -> str:
     return f"{parts['start']}{parts['sep']}{parts['end']}"
 
 
-def page_weeks(cache: dict[str, Any] | None, shown_week: tuple[int, int]) -> list[dict[str, str]]:
+def planned_end(cache: dict[str, Any] | None, week: tuple[int, int]) -> date | None:
+    """The last planned day of an ISO week, None if the calendar does not list the week."""
+    return next((last for _start, last in _cached_weeks(cache) if last.isocalendar()[:2] == week), None)
+
+
+def page_weeks(
+    cache: dict[str, Any] | None, shown_week: tuple[int, int], held: Container[tuple[int, int]] = frozenset()
+) -> list[dict[str, Any]]:
     """The planned weeks puls.html embeds: those ending on or after the shown week's Monday.
 
     Each entry is {"mon", "fri", "kw", "start", "sep", "end"}: the first and last day
     of the planned week as ISO dates (Monday and Friday in practice) and the
-    preformatted range parts.
+    preformatted range parts. A week in ``held``, the ISO weeks the archive holds a
+    Sitzung of, also carries "held": a page for a chosen older week must not call it open.
     """
     monday = date.fromisocalendar(shown_week[0], shown_week[1], 1)
     entries = []
     for start, last in _cached_weeks(cache):
         if last >= monday:
-            entries.append({"mon": start.isoformat(), "fri": last.isoformat(), "kw": _iso_week_label(start), **_range_parts(start, last)})
+            entry = {"mon": start.isoformat(), "fri": last.isoformat(), "kw": _iso_week_label(start), **_range_parts(start, last)}
+            entries.append({**entry, "held": True} if last.isocalendar()[:2] in held else entry)
     return entries
 
 
@@ -399,8 +408,13 @@ def _range_html(week: dict[str, str]) -> str:
     return f'{start}{html.escape(week["sep"])}{_time(week["fri"], week["end"])}'
 
 
+#: The line names a planned date and no state: "läuft" would be true on one day only.
+NEXT_LEAD = "Nächste geplante Sitzungswoche:"
+PLANNED_LEAD = "Geplante Sitzungswoche:"
+
+
 def gap_sentence(shown_kw: str, count: int) -> str:
-    """The D4 clause: planned weeks after the shown week that lie entirely in the past."""
+    """The D4 clause: past planned weeks after the shown one of which the archive holds no Sitzung."""
     if count <= 0:
         return ""
     if count == 1:
@@ -408,37 +422,35 @@ def gap_sentence(shown_kw: str, count: int) -> str:
     return f". Seit {shown_kw} lagen laut Sitzungskalender {count} weitere Sitzungswochen; sie sind hier noch nicht ausgewertet."
 
 
-def next_sitting_state(weeks: list[dict[str, str]], *, shown_week: tuple[int, int], today: date) -> dict[str, Any]:
+def next_sitting_state(weeks: list[dict[str, Any]], *, shown_week: tuple[int, int], today: date) -> dict[str, Any]:
     """Which line a reader on `today` gets. Mirrored by NEXT_SITTING_SCRIPT, so keep them in step.
 
+    The planned week is the first not over yet, never the one the page shows.
     {"hidden": bool, "lead": str, "week": the planned week or None, "gap": int}.
     """
     shown_mon = date.fromisocalendar(shown_week[0], shown_week[1], 1)
-    shown_end = shown_mon + timedelta(days=6)
+    shown_end = (shown_mon + timedelta(days=6)).isoformat()
     now = today.isoformat()
-    upcoming = next((w for w in weeks if w["fri"] >= now), None)
+    upcoming = next(
+        (w for w in weeks if w["fri"] >= now and not (w["mon"] <= shown_end and w["fri"] >= shown_mon.isoformat())), None
+    )
     if upcoming is None:
-        return {"hidden": True, "lead": "Nächste Sitzungswoche:", "week": None, "gap": 0}
-    running = upcoming["mon"] <= now
-    is_shown_week = upcoming["mon"] <= shown_end.isoformat() and upcoming["fri"] >= shown_mon.isoformat()
-    if running and is_shown_week:
-        return {"hidden": True, "lead": "Nächste Sitzungswoche:", "week": None, "gap": 0}
-    gap = sum(1 for w in weeks if w["mon"] > shown_end.isoformat() and w["fri"] < now)
+        return {"hidden": True, "lead": NEXT_LEAD, "week": None, "gap": 0}
     return {
         "hidden": False,
-        "lead": "Sitzungswoche läuft:" if running else "Nächste Sitzungswoche:",
+        "lead": PLANNED_LEAD if upcoming["mon"] <= now else NEXT_LEAD,
         "week": upcoming,
-        "gap": gap,
+        "gap": sum(1 for w in weeks if w["mon"] > shown_end and w["fri"] < now and not w.get("held")),
     }
 
 
-def render_next_sitting(weeks: list[dict[str, str]], *, shown_week: tuple[int, int], today: date) -> str:
+def render_next_sitting(weeks: list[dict[str, Any]], *, shown_week: tuple[int, int], today: date) -> str:
     """The header paragraph, or "" when no planned week ends on or after the shown week.
 
     With at least one planned week the paragraph, its data and (via
     NEXT_SITTING_SCRIPT) the script are always emitted; only `hidden` and the
-    slot texts differ between states, so a page built during a running week
-    still shows the next week to a reader one week later. The text is the
+    slot texts differ between states, so a reader long after the build still gets
+    the week that is next for them. The text is the
     no-script fallback for the build date.
     """
     if not weeks:
@@ -484,10 +496,11 @@ NEXT_SITTING_SCRIPT = """
         var today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());
         if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(today)) return;
         var next = null;
-        for (var i = 0; i < weeks.length; i++) { if (weeks[i].fri >= today) { next = weeks[i]; break; } }
+        for (var i = 0; i < weeks.length; i++) {
+          var shown = weeks[i].mon <= shownEnd && weeks[i].fri >= shownMon;
+          if (weeks[i].fri >= today && !shown) { next = weeks[i]; break; }
+        }
         if (!next) { p.hidden = true; return; }
-        var running = next.mon <= today;
-        if (running && next.mon <= shownEnd && next.fri >= shownMon) { p.hidden = true; return; }
         var slot = function (name) { return p.querySelector('[data-next-sitting-' + name + ']'); };
         var time = function (iso, text) {
           var el = document.createElement('time');
@@ -495,7 +508,7 @@ NEXT_SITTING_SCRIPT = """
           el.textContent = text;
           return el;
         };
-        slot('lead').textContent = running ? 'Sitzungswoche läuft:' : 'Nächste Sitzungswoche:';
+        slot('lead').textContent = next.mon <= today ? 'Geplante Sitzungswoche:' : 'Nächste geplante Sitzungswoche:';
         var range = slot('range');
         while (range.firstChild) range.removeChild(range.firstChild);
         if (next.start) range.appendChild(time(next.mon, next.start));
@@ -503,7 +516,7 @@ NEXT_SITTING_SCRIPT = """
         range.appendChild(time(next.fri, next.end));
         slot('kw').textContent = '(' + next.kw + ')';
         var gap = 0;
-        for (var j = 0; j < weeks.length; j++) { if (weeks[j].mon > shownEnd && weeks[j].fri < today) gap++; }
+        for (var j = 0; j < weeks.length; j++) { if (weeks[j].mon > shownEnd && weeks[j].fri < today && !weeks[j].held) gap++; }
         slot('gap').textContent = gap === 0 ? '' : gap === 1
           ? '. Seit ' + shownKw + ' lag laut Sitzungskalender 1 weitere Sitzungswoche; sie ist hier noch nicht ausgewertet.'
           : '. Seit ' + shownKw + ' lagen laut Sitzungskalender ' + gap + ' weitere Sitzungswochen; sie sind hier noch nicht ausgewertet.';

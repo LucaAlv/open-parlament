@@ -114,7 +114,7 @@ class Source(NamedTuple):
 SOURCES = (
     Source(
         "Bundestag Plenarprotokoll XML",
-        "Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung. Tagesordnungspunkte, "
+        "Das XML-Protokoll gilt als maßgeblich. Tagesordnungspunkte, "
         "Redetext, Redner, Seitenangaben und die Drucksachen, die unter einem Tagesordnungspunkt verlinkt "
         "oder in seinen Überschriftszeilen gedruckt sind, werden aus dem offiziellen XML-Protokoll gelesen. "
         "Bei sieben der 13 Reden der 18. Wahlperiode, die das XML in zwei Teilen druckt, stammt die Seite aus "

@@ -526,7 +526,7 @@ async function main() {
     await ws.call('Page.navigate', { url: origin + '/radar/radar.html' }); await radarLoaded;
     console.log(`PASS ${label} radar filter: ${JSON.stringify(await ws.evaluate(`(${radarCheck})()`))}`);
   }
-  // The "Nächste Sitzungswoche" line follows the reader's date: freeze `new Date()` per case
+  // The line on the next planned Sitzungswoche follows the reader's date: freeze `new Date()` per case
   // (registered before the page's own script runs) and reload. The fixture page was built on 2026-09-15
   // for KW 24; the synthetic calendar plans KW 24, 26, 28, 41, 42, 45, ... (tests/test_sitzungskalender.py).
   await ws.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
@@ -536,10 +536,10 @@ async function main() {
   let frozenId = null;
   for (const expected of [
     { label: 'build date (fallback)', date: '2026-09-15', fallback: true },
-    { label: 'sitzungsfreie week', date: '2026-09-30', lead: 'Nächste Sitzungswoche:', range: '5.–9. Oktober 2026', kw: '(KW 41)', gap: 'Seit KW 24 lagen laut Sitzungskalender 2 weitere Sitzungswochen; sie sind hier noch nicht ausgewertet.', datetimes: ['2026-10-05', '2026-10-09'] },
-    { label: 'inside a later Sitzungswoche', date: '2026-11-04', lead: 'Sitzungswoche läuft:', range: '2.–6. November 2026', kw: '(KW 45)', gap: 'Seit KW 24 lagen laut Sitzungskalender 4 weitere Sitzungswochen', datetimes: ['2026-11-02', '2026-11-06'] },
-    { label: 'weekend after a Sitzungswoche', date: '2026-10-17', lead: 'Nächste Sitzungswoche:', range: '2.–6. November 2026', kw: '(KW 45)', gap: 'Seit KW 24 lagen laut Sitzungskalender 4 weitere Sitzungswochen', datetimes: ['2026-11-02', '2026-11-06'] },
-    { label: 'the shown running week', date: '2026-06-10', hidden: true },
+    { label: 'sitzungsfreie week', date: '2026-09-30', lead: 'Nächste geplante Sitzungswoche:', range: '5.–9. Oktober 2026', kw: '(KW 41)', gap: 'Seit KW 24 lagen laut Sitzungskalender 2 weitere Sitzungswochen; sie sind hier noch nicht ausgewertet.', datetimes: ['2026-10-05', '2026-10-09'] },
+    { label: 'inside a later Sitzungswoche', date: '2026-11-04', lead: 'Geplante Sitzungswoche:', range: '2.–6. November 2026', kw: '(KW 45)', gap: 'Seit KW 24 lagen laut Sitzungskalender 4 weitere Sitzungswochen', datetimes: ['2026-11-02', '2026-11-06'] },
+    { label: 'weekend after a Sitzungswoche', date: '2026-10-17', lead: 'Nächste geplante Sitzungswoche:', range: '2.–6. November 2026', kw: '(KW 45)', gap: 'Seit KW 24 lagen laut Sitzungskalender 4 weitere Sitzungswochen', datetimes: ['2026-11-02', '2026-11-06'] },
+    { label: 'inside the shown week', date: '2026-06-10', lead: 'Nächste geplante Sitzungswoche:', range: '22.–26. Juni 2026', kw: '(KW 26)', gap: '', datetimes: ['2026-06-22', '2026-06-26'] },
     { label: 'past the last listed week', date: '2027-06-01', hidden: true },
   ]) {
     if (frozenId) await ws.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: frozenId });

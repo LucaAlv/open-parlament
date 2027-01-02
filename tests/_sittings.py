@@ -24,10 +24,10 @@ def listed(sittings: Iterable[StoredSitting], extra: int = 0) -> Listed:
     return Listed(len(rows) + extra, rows[0].number if rows else None, rows[0].date if rows else None)
 
 
-def landing(sittings: Iterable[StoredSitting], today: date = date(2026, 6, 20), **kwargs: Any) -> str:
+def landing(sittings: Iterable[StoredSitting], **kwargs: Any) -> str:
     """index.html over ``sittings``, put in the order the store gives them."""
     return home.page(
-        newest_first(sittings), **{"features": default_selection(), "recipe_count": "acht", **kwargs}, today=today)
+        newest_first(sittings), **{"features": default_selection(), "recipe_count": "acht", **kwargs})
 
 
 def overview(sittings: Iterable[StoredSitting], **kwargs: Any) -> str:

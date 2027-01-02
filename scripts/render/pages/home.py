@@ -18,7 +18,6 @@ def page(
     sittings: Sequence[StoredSitting],
     *,
     features: Selection,
-    today: date,
     recipe_count: str,
     database_page_href: str | None = None,
     data_stand: str | None = None,
@@ -43,7 +42,7 @@ def page(
     else:
         sitting = f'<p>Noch kein Sitzungsprotokoll verfügbar</p>{recovery}'
 
-    week_heading = "Ausgewählte Woche" if week is not None else "Wochenübersicht"
+    week_heading = "Ausgewählte Sitzungswoche" if week is not None else "Letzte Sitzungswoche"
     if selected_week is None:
         week_html = f'<p>Noch keine Woche auswertbar</p>{recovery}'
     else:
@@ -51,17 +50,12 @@ def page(
         sunday = monday + timedelta(days=6)
         period = " – ".join(day_html(d.isoformat()) for d in (monday, sunday))
         share = coverage.week(selected_week)
-        running = monday <= today <= sunday
         count = share.sittings(len(weeks[selected_week]))
-        if share.complete:
-            count += " bisher erfasst" if running else " erfasst"
-        elif running:
-            count += ", Woche läuft"
         comparison = weekly.comparison_week(weeks, selected_week) is not None
         description = "Themen und Redeanteile der ausgewählten Woche" if week is not None else "Themen und Redeanteile der zuletzt erfassten Woche"
         if comparison:
             description += ", mit Vergleich zur vorherigen erfassten Woche"
-        action = "Wochenübersicht und Vergleich öffnen" if comparison else "Wochenübersicht öffnen"
+        action = "Themen und Wochenvergleich öffnen" if comparison else "Themen der Woche öffnen"
         undated = len(sittings) - sum(len(bucket) for bucket in weeks.values())
         missing = f'<p class="home-meta">{pulse_html.format_count(undated, "Sitzung", "Sitzungen")} ohne Datum nicht berücksichtigt</p>' if undated else ""
         week_html = f"""
@@ -145,7 +139,7 @@ def page(
         <p>Offizielle Quellen, Verarbeitung und Grenzen der Auswertungen.</p></li>{data}</ul>
       </section>
     </main>
-    <footer>Statischer Prototyp · open-parlament. Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung. Datenquellen und Methode sind unter <a href="sources.html">Quellen</a> dokumentiert {pulse_html.render_legal_links(depth=0)}</footer>
+    <footer>Das XML-Protokoll gilt als maßgeblich. Datenquellen und Methode sind unter <a href="sources.html">Quellen</a> dokumentiert {pulse_html.render_legal_links(depth=0)}</footer>
   </div>
   {pulse_html.page_scripts(features)}
 </body>

@@ -200,7 +200,7 @@ class SourcesPageTests(unittest.TestCase):
     # Value: protects=the page names the leading source and the MdB-Stammdaten among its sources; fails_when=either drops out, or abgeordnetenwatch.de is called a primary source again; why_new=the page uses the Stammdaten and named them only under the licence; seam=quellen.page
     def test_the_sources_name_the_leading_protocol_and_the_stammdaten(self) -> None:
         page = Page(quellen.page())
-        self.assertIn("Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung.", page.text())
+        self.assertIn("Das XML-Protokoll gilt als maßgeblich.", page.text())
         # A store without the Stammdaten is a supported build, so the entry may not promise what they give.
         self.assertIn("Enthält der Datenstand die MdB-Stammdaten des Bundestages, stammen daraus die Mandate und Zugehörigkeiten der Abgeordneten.", page.text())
         self.assertIn("MdB-Stammdaten beim Bundestag", [link.text() for link in page.select('a[href="https://www.bundestag.de/services/opendata"]')])
