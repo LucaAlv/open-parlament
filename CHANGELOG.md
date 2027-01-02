@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.85.0] - 2027-01-02
+
+On the page of a sitting (Dossier), the wording of an agenda item now shows each numbered point on its own. In sitting 21/91 the oaths of two ministers used to stand as one item, and now they are item 1 and item 2. Lines that name no subject, such as a lone "und", are no longer bold. 40 of 816 pages change, in 46 agenda items, and no word of the minutes is added or lost. The site also no longer describes AI summaries on "Quellen und Methode" and "Datenschutz", because the page of a sitting shows none. No figure moves.
+
+### Fixed
+
+- **A number printed in a column of its own opens a new point.** In 21/91 the swearing-in of the second minister has its own number. In 21/77 the number 10 stands beside its text, no longer inside it.
+- **Only a subject is bold.** In 42 agenda items a line with nothing but "und", "mit", "sowie" or the number of an EU proposal looked like a title.
+- **A title stands below the dash it belongs to,** also where the minutes print wide space after that dash (20/119 and 20/194).
+- **The reasons for a withheld text no longer call every such text a speech.** It can also be a shorter contribution. This changes two explanations in the data dictionary, and no code and no row.
+
+### Changed
+
+- **"Datenschutz" lists one stored setting instead of two.** The choice to fold AI summaries is gone, and no page stores it any more.
+- **"Quellen und Methode" has no section on AI summaries.** The week radar on Puls could still print one, but no stored report holds any.
+
+### Removed
+
+- **The display code of the old design,** which nothing used any more: the boxes for AI summaries with their script, and the old vote bars and labels.
+
 ## [0.50.83.0] - 2027-01-02
 
 The page of a sitting (Dossier) has the new design that the votes, the members' pages and the list of sittings already use. What a source prints now stands on a sheet that names this source. What this site works out, such as shares, rankings and majorities, stands outside the sheets, so nobody takes it for the record. All 816 pages change. Every address that another page links to still works. No figure moves.
