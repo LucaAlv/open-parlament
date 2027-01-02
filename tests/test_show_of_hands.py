@@ -257,7 +257,8 @@ class ReadVotesTests(unittest.TestCase):
     def test_a_request_that_is_no_vote_opens_none(self) -> None:
         """20/99, 19/61 and 19/73."""
         for text in ("Ich bitte diejenigen, die dieser Debatte nicht folgen können oder wollen, jetzt zügig das Plenum zu verlassen.",
-                     "Jetzt bitte ich Sie alle, für die weiteren Abstimmungen Platz zu nehmen.", "Wer möchte antworten?",
+                     "Jetzt bitte ich Sie alle, für die weiteren Abstimmungen Platz zu nehmen.", "Ich bitte diejenigen, die der Debatte folgen wollen, Platz zu nehmen.",
+                     "Wer möchte antworten?",
                      "Wer dafür stimmt, geht durch die Tür mit „Ja“."):
             with self.subTest(text):
                 self.check(text)
@@ -319,6 +320,9 @@ class ReadVotesTests(unittest.TestCase):
         [vote] = hands.read_votes("Wer stimmt dafür? – Die Koalition. Wer stimmt dagegen? – Die Opposition. Der Sitzungsvorstand ist sich über das Ergebnis nicht einig. Wir "
                                   "kommen zum Hammelsprung.\nDer Antrag ist mit 300 Stimmen angenommen.", WP19, GROKO)
         self.assertEqual(vote.outcome, None)
+        [vote] = hands.read_votes("Wer stimmt dafür? – Wer stimmt dagegen?\nDas Präsidium ist sich über die Mehrheitsverhältnisse nicht einig.\nDer Antrag ist mit 217 zu "
+                                  "291 Stimmen abgelehnt.", WP19, GROKO)  # 19/80
+        self.assertEqual(vote.outcome, None)
 
     def test_only_the_group_called_absent_is_absent(self) -> None:
         seats, ruling = hands.chamber("2024-06-13")
@@ -358,6 +362,83 @@ class ReadVotesTests(unittest.TestCase):
                 [vote] = hands.read_votes("Wer stimmt dafür? – " + run * 20000, WP19, GROKO)
                 self.assertTrue(vote.unread)
                 self.assertLess(time.perf_counter() - start, 2)
+
+    def test_the_last_group_of_a_list_stays_with_its_own_verb(self) -> None:
+        for text, expected in (
+            # 20/106
+            ("Dagegen haben gestimmt AfD und Linke, die anderen Fraktionen dafür.", ("angenommen", {"CDU/CSU", "SPD", "FDP", "Grüne"}, {"AfD", "Die Linke"}, None)),
+            # 19/66, with the result turned round
+            ("Enthaltung von FDP und Linken, alle übrigen Fraktionen haben zugestimmt.", ("angenommen", {"CDU/CSU", "SPD", "AfD", "Grüne"}, None, {"FDP", "Die Linke"})),
+            ("Zugestimmt haben CDU/CSU und SPD, die FDP und die AfD haben dagegengestimmt.", ("angenommen", {"CDU/CSU", "SPD"}, {"FDP", "AfD"}, None)),
+        ):
+            with self.subTest(text):
+                self.check(f"Wer stimmt dafür? – Wer stimmt dagegen? – Wer enthält sich? – Der Antrag ist angenommen. {text}", expected)
+
+    def test_an_insertion_between_dashes_or_lines_does_not_end_the_list(self) -> None:
+        # 21/10
+        self.check("Wer stimmt dafür? – Wer stimmt dagegen? – Damit ist das angenommen mit den Stimmen von SPD, Bündnis 90/Die Grünen, CDU/CSU – und der AfD-Fraktion.",
+                   ("angenommen", {"SPD", "Grüne", "CDU/CSU", "AfD"}, None, None))
+        # 20/182
+        self.check("Wer stimmt dafür? – Wer stimmt dagegen? – Der Gesetzentwurf ist mit den Stimmen der Koalitionsfraktionen gegen die Stimmen der FDP-Fraktion,\n"
+                   "der AfD-Fraktion und des fraktionslosen Abgeordneten Seitz angenommen.", ("angenommen", {"CDU/CSU", "SPD"}, {"FDP", "AfD"}, None))
+        # 20/134
+        [vote] = hands.read_votes("Wer stimmt dafür? – Das sind – jedenfalls in ihrer Mehrheit – die Abgeordneten der Koalitionsfraktionen. Der Antrag ist angenommen.", WP19, GROKO)
+        self.assertTrue(vote.unread)
+
+    def test_a_question_for_with_an_insertion_or_without_a_verb_of_voting(self) -> None:
+        """18/106, 18/46 and 18/5."""
+        for question in ("Ich bitte diejenigen – Sie wissen es –, die dem Gesetzentwurf zustimmen wollen, sich jetzt zu erheben.",
+                         "Wer dies möchte, den bitte ich um das Handzeichen.", "1)Anlage 2Wer stimmt für den Entschließungsantrag?"):
+            with self.subTest(question):
+                self.check(f"{question} – Die Koalition. Wer stimmt dagegen? – Die AfD. Das ist angenommen.", ("angenommen", {"CDU/CSU", "SPD"}, {"AfD"}, None))
+
+    def test_a_group_said_to_have_voted_otherwise_is_not_on_the_side_asked_for(self) -> None:
+        """20/188 and 19/140."""
+        seats, ruling = hands.chamber("2024-09-26")
+        [vote] = hands.read_votes("Wer stimmt dafür? – Die Ampelfraktionen. Wer ist dagegen? – Die AfD-Fraktion. Die Gruppe Die Linke hat dafürgestimmt? – Dann tragen wir das nach. "
+                                  "Der Antrag ist angenommen.", seats, ruling)
+        self.assertEqual((vote.yes, vote.no), ({"SPD", "Grüne", "FDP", "Die Linke"}, {"AfD"}))
+        [vote] = hands.read_votes("Wer stimmt dafür? – Das sind Die Linke, Grüne, FDP und AfD. Alle bei der AfD? – Wer stimmt dagegen? – Die Koalition.", WP19, GROKO)
+        self.assertFalse(vote.yes and "SPD" in vote.yes)
+
+    def test_a_result_the_chair_takes_back_is_refused(self) -> None:
+        """19/11 and 20/214."""
+        for said in ("Der Antrag ist angenommen gegen die Stimmen der AfD. – Entschuldigung. – Und gegen die Stimmen der Grünen.",
+                     "Die Linke hat zugestimmt. – Sie hat den Antrag abgelehnt, Entschuldigung. Der Antrag ist abgelehnt."):
+            with self.subTest(said):
+                [vote] = hands.read_votes(f"Wer stimmt dafür? – Wer stimmt dagegen? – {said}", WP19, GROKO)
+                self.assertTrue(vote.unread)
+
+    def test_the_next_items_result_is_not_this_votes(self) -> None:
+        """19/11."""
+        [vote] = hands.read_votes("Wer ist für die Federführung beim Ausschuss Digitale Agenda? – Die FDP. Wer ist dagegen? – Das ist die Mehrheit.\nFür die Aussprache sind 38 Minuten "
+                                  "vorgesehen. Dann ist das so beschlossen.", WP19, GROKO)
+        self.assertIsNone(vote.outcome)
+
+    def test_both_gruppen_and_a_group_absent_at_the_start_of_the_sentence(self) -> None:
+        """20/194 and 20/203."""
+        seats, ruling = hands.chamber("2024-10-18")
+        [vote] = hands.read_votes("Wer stimmt dafür? – Das sind die Regierungskoalition, CDU/CSU und die beiden Gruppen. Wer stimmt dagegen? – Die AfD. Das ist angenommen.", seats, ruling)
+        self.assertEqual((vote.yes, vote.no), (set(seats) - {"AfD"}, {"AfD"}))
+        [vote] = hands.read_votes("Wer stimmt dafür? – Wer stimmt dagegen? – Bei Abwesenheit des BSW einstimmig angenommen.", seats, ruling)
+        self.assertEqual((vote.yes, vote.absent), (set(seats) - {"BSW"}, {"BSW"}))
+
+    def test_the_rest_without_anybody_else_named_is_refused(self) -> None:
+        """20/115: the reader takes "von allen übrigen Fraktionen" for a part of the abstention."""
+        [vote] = hands.read_votes("Wer stimmt dafür? – Wer stimmt dagegen? – Wer enthält sich? – Die Sammelübersicht 376 ist bei Enthaltung der Fraktion Die Linke von allen übrigen "
+                                  "Fraktionen angenommen.", WP19, GROKO)
+        self.assertTrue(vote.unread)
+
+    def test_two_different_accounts_of_one_side_are_refused(self) -> None:
+        [vote] = hands.read_votes("Wer stimmt dafür? – Die Koalition. Wer stimmt dagegen? – Die AfD. Der Antrag ist mit den Stimmen von CDU/CSU, SPD und FDP gegen die Stimmen der AfD "
+                                  "angenommen.", WP19, GROKO)
+        self.assertTrue(vote.unread)
+
+    def test_einstimmig_as_the_answer(self) -> None:
+        """19/189, and 20/160, where the groups the chair counted stay its count."""
+        self.check("Wer stimmt dafür? – Das ist wieder einstimmig. Der Antrag ist angenommen.", ("angenommen", set(WP19), set(), None))
+        self.check("Wer stimmt dafür? – Die Koalition und die AfD. Das scheint mir einstimmig zu sein. Der Antrag ist angenommen.",
+                   ("angenommen", {"CDU/CSU", "SPD", "AfD"}, set(), None))
 
     def test_what_the_named_groups_make_impossible_is_refused(self) -> None:
         seats, ruling = hands.chamber("2024-06-13")

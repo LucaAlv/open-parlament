@@ -42,8 +42,8 @@ _REST = re.compile(
     r"(?:alle[nr]? )?(?:übrigen?|anderen?|restlichen?|sonstigen?)(?: (?:anderen|übrigen))?(?: (?:Fraktionen|Teile|Mitglieder|Stimmen|Kolleginnen und Kollegen|Häuser|Hauses?))*"
     r"(?: (?:des|dieses|im|vom) (?:ganzen )?(?:Hohen )?Hause?s?)?|(?:der |dem |den )?(?:ganze )?Rest(?: des (?:Hohen )?Hauses)?")
 _ALL = re.compile(
-    r"(?:alle[rn]?|sämtliche[rn]?) (?:hier (?:im Hause? )?vertretenen |anwesenden |im Hause? vertretenen )?(?:Fraktionen|Mitglieder|Stimmen)(?: und (?:der )?Gruppen?)?(?: (?:des|dieses|im|hier im) (?:ganzen |gesamten )?(?:Hohen )?(?:Hause?s?|Saal))?"
-    r"|(?:des |das |dem )?(?:ganzen?|gesamten?) (?:Hohen )?Hause?s?|[Aa]lle Anwesenden|^(?:– )?(?:Das sind |Das waren |Ich sehe )?(?:diesmal |wieder |auch |jetzt |hier )*[Aa]lle\b")
+    r"(?:[Aa]lle[rn]?|[Ss]ämtliche[rn]?) (?:hier (?:im Hause? )?vertretenen |anwesenden |im Hause? vertretenen )?(?:Fraktionen|Mitglieder|Stimmen)(?: und (?:der )?Gruppen?)?(?: (?:des|dieses|im|hier im) (?:ganzen |gesamten )?(?:Hohen )?(?:Hause?s?|Saal))?"
+    r"|(?:des |das |dem )?(?:ganzen?|gesamten?) (?:Hohen )?Hause?s?|[Aa]lle Anwesenden|^(?:– )?(?:Das sind |Das waren |Ich sehe )?(?:diesmal |wieder |auch |jetzt |hier )*[Aa]lle(?=\s*(?:[.,;!?]|$))")
 _NOBODY = re.compile(
     r"\b(?:[Kk]eine[rns]?|[Nn]iemand(?:en|em)?|[Ss]ehe ich (?:auch )?nicht|sehe ich (?:hier )?(?:auch )?keine|nicht der Fall|nicht erkennen|[Nn]icht zu sehen|gibt es (?:\w+ )?nicht|liegen nicht vor|nicht (?:erkennbar|festzustellen|dabei)|[Ee]benfalls nicht|[Ee]benso nicht|"
     r"[Ss]ehe (?:und höre )?ich|[Ii]ch sehe (?:auch )?(?:niemanden|nichts)|[Aa]uch nicht)\b")
@@ -55,6 +55,8 @@ _SINGLE = re.compile(
     r"(?:[Ff]raktionslose[nrms]?(?: (?:Abgeordnete[nr]?|Kolleg(?:e|en|in|innen)|Mitglieder))*(?: (?:Herrn? |Frau )?(?!Fraktion|Bündnis|Grüne|Linke|Die|Der)[A-ZÄÖÜ][a-zäöüß-]+)?"
     r"|(?:Herrn? |Frau |Abgeordneten? |Kollegen? |Kollegin |Abgeordnete )+(?:Dr\. )?[A-ZÄÖÜ][a-zäöüß-]+)")
 _ABSENT = re.compile(r"\b(?:(?:nimmt|nehmen|hat|haben|ist|sind) )?(?:sich )?(?:an der Abstimmung )?(?:fehlt|fehlen|nicht dabei)\b|\b(?:(?:nimmt|nehmen|hat|haben) )?(?:sich )?(?:an der Abstimmung )?nicht (?:mehr )?(?:anwesend|da|vertreten|im Saal|im Raum|präsent)\b|\bnicht (?:an der Abstimmung )?(?:teilgenommen|beteiligt|abgestimmt|teil)\b|\babwesend\b")
+#: Die Linke and the BSW from 2024-02-02 on.
+_BOTH_GRUPPEN = re.compile(r"\b(?:die |der |den )?beiden? Gruppen\b")
 _PLURAL = re.compile(r"(?:\b[Aa]lle[nr]?|übrigen?|anderen?|restlichen?)(?: \w+)? Fraktionen")
 #: Words that carry no group and change no meaning.
 _FILL = re.compile(
@@ -76,7 +78,7 @@ _ASKED = re.compile(
 _WHO = re.compile(r"\b(?:[Ww]er|[Jj]emand\w*|[Ii]rgendjemand\w*|[Dd]iejenigen|[Jj]ene|[Aa]lle|[Dd]ie, die|[Dd]ie Kolleg\w+|wenn Sie)\b")
 _REQUEST = re.compile(r"\b[Bb]itten?\b|\b[Mm]ög(?:e|en)\b|[Hh]andzeichen|\b(?:er|auf)?[Hh]eb|\baufstehen|aufzustehen|\bsteht?\b|\bHand\b|\bZeichen\b|\b[Ff]rage\b|\bhat (?:das )?jetzt\b")
 #: Votes by name or by door, and other uses of the same words.
-_OTHER_VOTE = re.compile(r"\bTür|abgestimmt|abgegeben|Stimmkarte|Stimmzettel|\b(?:mit|ein) „?(?:Ja|Nein)\b|Wort\b|\bverlassen\b")
+_OTHER_VOTE = re.compile(r"\bTür|abgestimmt|abgegeben|Stimmkarte|Stimmzettel|\b(?:mit|ein) „?(?:Ja|Nein)\b|Wort\b|\bverlassen\b|\bPlatz (?:zu )?nehmen|Plätze einzunehmen|\bIhre Zustimmung\b")
 #: "Enthaltungen?", "Gibt es Gegenstimmen?", "Dagegen stimmt?". "Keine Gegenstimmen?" is an answer and not one of them.
 _SHORT = re.compile(
     r"(?:(?:[Uu]nd|[Dd]ann|[Jj]etzt|[Nn]un|[Ss]ehe ich|[Ii]ch sehe|[Gg]ibt es|[Hh]aben wir|[Dd]ie|[Ee]s|weitere|irgendwelche|noch|eine|hier|dazu) )*"
@@ -90,14 +92,18 @@ _OUTCOME = re.compile(
 _MATTER = re.compile(r"[Bb]eschlussempfehlung|[Ee]ntschließungsantr|[Ää]nderungsantr|[Aa]ntr[aä]g|[Gg]esetzentw|[Ss]ammelübersicht|[Üü]berweisung|[Vv]orschlag|[Ee]inspruch|[Ee]inzelplan")
 #: The hands decided nothing, or the vote is another kind: what follows is not the result of this one.
 _ELSEWHERE = re.compile(r"Hammelsprung|nicht einig|[Uu]neinig|uneins|keine (?:Einigkeit|einstimmige)|sich einig ist|nicht in der Lage|namentliche")
+#: The chair has gone on to the next item, whose speaking time is "so beschlossen" too (19/11).
+_NEXT_ITEM = re.compile(r"\bAussprache\b|\bMinuten\b|\brufe\b.*\bauf\b|\bDas Wort hat\b|\berteile\b")
+#: The chair takes back what it has just said.
+_SLIP = re.compile(r"[Ee]ntschuldigung|[Vv]erzeihung|[Pp]ardon|[Kk]orrektur|[Ii]rrtum")
 
 _AS_BEFORE = re.compile(
     r"\b(?:gleiche[nmr]?|dem?selben|derselben|genannten|dieselben) (?:Stimm|Stimmen|Mehrheit|Abstimmungs|Ergebnis)\w*|wie (?:zuvor|vorher|eben|in (?:der )?zweiter Beratung)")
-_AWAY = re.compile(r"\b(?:bei|in) Abwesenheit (?P<who>[^,.]+?)(?= angenommen| abgelehnt| beschlossen|[,.]|$)")
+_AWAY = re.compile(r"\b(?:[Bb]ei|[Ii]n) Abwesenheit (?P<who>[^,.]+?)(?= angenommen| abgelehnt| beschlossen| einstimmig|[,.]|$)")
 _UNANIMOUS = re.compile(r"(?<!nicht )(?<!nicht ganz )(?<!keine )\b(?:[Ee]instimmig\w*|[Ee]invernehmlich|[Ee]inmütig\w*)\b")
 _NONE_OF = re.compile(r"\b(?:[Oo]hne|[Kk]eine) (?P<side>Gegenstimmen?|(?:Stimme?n?)?[Ee]nthaltung(?:en)?)(?: (?:und|oder) (?:ohne |keine )?(?P<other>Gegenstimmen?|(?:Stimme?n?)?[Ee]nthaltung(?:en)?))?")
 
-#: Words on who voted how. Where the grammar finds no group and no "niemand" beside them, the vote is refused.
+#: Words on who voted how. An answer that holds them, and in which the grammar finds no group and no "niemand", refuses the vote.
 _TELLING = re.compile(r"\bdagegen|\bdafür(?! (?:zu|sorg|dank|dass))|nthält|nthalt|egenstimm|ein-?stimmen\b|zugestimmt|\b[Zz]ustimmung")
 #: A group that is meant and not named: "die Antragsteller".
 _MOVER = re.compile(r"[Aa]ntragsteller\w*|[Ee]inbringer\w*|[Ii]nitiator\w*|(?:(?:an|be)trag|ein)(?:stell|bring)ende[nr]?(?! (?:Fraktion(?:en)?,? )?(?:der |des |von |die )?(?:Fraktion |Gruppe )?(?:%s))" % re.sub(r"\?P<g\d>", "?:", _GROUP.pattern))
@@ -215,7 +221,7 @@ def _groups(words: str) -> tuple[set[str], set[str]] | None:
         raise _Unknown(words)
     words = _SINGLE.sub(" ", words)
     left = _GROUP.sub(take, words)
-    for label, pattern in (("coalition", _COALITION), ("opposition", _OPPOSITION), ("rest", _REST), ("all", _ALL)):
+    for label, pattern in (("gruppen", _BOTH_GRUPPEN), ("coalition", _COALITION), ("opposition", _OPPOSITION), ("rest", _REST), ("all", _ALL)):
         left = left.strip()
         found = [match[0] for match in pattern.finditer(left) if match[0]]
         left = pattern.sub(" ", left)
@@ -234,6 +240,7 @@ def _groups(words: str) -> tuple[set[str], set[str]] | None:
 def _guarded(text: str) -> str:
     """The text with the full stops that end no sentence replaced, at the same length."""
     guarded = re.sub(r"\b(Dr|Nr|Abs|Art|h|c|bzw|Prof|St|ca|z|B|d)\.", lambda m: m[1] + "\u2024", text)
+    guarded = re.sub(r"(?<=diejenigen) – [^–.?!\n]{1,60} –", lambda m: "_" * len(m[0]), guarded)  # "– Sie wissen es –" (18/106)
     return re.sub(r"(?<![/\d])(\d{1,2})\.(?= \w)", lambda m: m[1] + "\u2024", guarded)
 
 
@@ -247,8 +254,8 @@ def _pieces(text: str, boundary: re.Pattern[str]) -> Iterator[tuple[int, int]]:
         at = stop
 
 
-_SENTENCE_END = re.compile(r"(?<=[.?!])\s+|\n|\s–\s")
-_CLAUSE_END = re.compile(r"(?<=[.?!:])\s+|(?<=[?!])(?=[-–])|\n|\s–\s|(?<=,) (?=(?:und )?wer\b)| (?=und wer\b)")
+_SENTENCE_END = re.compile(r"(?<=[.?!])\s+|\n|\s–\s–")
+_CLAUSE_END = re.compile(r"(?<=[.?!:])\s+|(?<=\d)(?=Wer\b)|(?<=[?!])(?=[-–])|\n|\s–\s|(?<=,) (?=(?:und )?wer\b)| (?=und wer\b)")
 
 
 def _sentences(text: str) -> list[tuple[int, str]]:
@@ -264,7 +271,8 @@ def _questions(text: str) -> list[tuple[int, int, str]]:
             found.append((start, stop, short.lastgroup if short else "no"))
         elif (who := _WHO.search(clause)) and not _OTHER_VOTE.search(clause):
             asked = _ASKED.search(clause)
-            plain = re.search(r"\b[Ww]er (?:\w+ )?stimmt\b", clause)  # "Wer stimmt diesem Antrag zu?"
+            # "Wer stimmt diesem Antrag zu?", and "Wer dies möchte, den bitte ich um das Handzeichen" (18/46)
+            plain = re.search(r"\b[Ww]er (?:\w+ )?stimmt\b", clause) or re.search(r"\b[Ww]er\b.*\bHandzeichen\b", clause)
             if (asked or plain) and (clause[-1:] in "?:" and who[0].lower() not in ("alle", "die, die") or _REQUEST.search(clause) or plain and plain.end() < 30):
                 found.append((start, stop, asked.lastgroup if asked else "yes"))
     return found
@@ -274,7 +282,7 @@ def _questions(text: str) -> list[tuple[int, int, str]]:
 _AFTER = re.compile(
     r"(?:^|(?<=[,;:] )|(?<=und ))(?P<who>(?:(?!zugestimmt|gestimmt|enthalten|Enthaltung|gegen die Stimmen|Gegenstimme|mit den Stimmen|abgelehnt haben)[^;:.?!])+?) "
     r"(?:(?:(?P<one>hat|ist|war|stimmt|stimmte)|haben|sind|waren|stimmen|stimmten) )?(?:also |auch |alle |ebenfalls |geschlossen )?"
-    r"(?P<how>dagegengestimmt|dagegen gestimmt|dagegen|zugestimmt|dafürgestimmt|dafür gestimmt|dafür|sich (?:der Stimme )?enthalten|enthält sich|enthalten sich)(?=\s*(?:[,;.!]|und |$))")
+    r"(?P<how>dagegengestimmt|dagegen gestimmt|dagegen|zugestimmt|dafürgestimmt|dafür gestimmt|dafür|sich (?:der Stimme )?enthalten|enthält sich|enthalten sich)(?=\s*(?:[,;.!?]|und |$))")
 _HOW = {"dag": "dagegengestimmt haben", "zug": "zugestimmt haben", "daf": "zugestimmt haben", "sic": "enthalten haben sich", "ent": "enthalten haben sich"}
 
 
@@ -283,6 +291,10 @@ def _verb_first(sentence: str) -> str:
     def turned(match: re.Match[str]) -> str:
         who = match["who"]
         lead, comma, last = who.rpartition(", ")
+        if comma and sentence[:match.start()].endswith("und "):  # "Dagegen haben gestimmt AfD und Linke, die anderen dafür" (20/106)
+            if ", " in lead:
+                raise _Unknown(sentence)
+            return f"{lead}; {_HOW[match['how'][:3]]} {last};"
         if comma and (match["one"] or match["how"].startswith("enthält")):  # "dagegen haben gestimmt CDU/CSU und AfD, die Linke hat sich enthalten": one subject
             return f"{lead}; {_HOW[match['how'][:3]]} {last};"
         if comma and _SIDE.search(lead + " "):  # "Zugestimmt hat die AfD, alle anderen haben dagegengestimmt"
@@ -364,6 +376,7 @@ def _result_or_none(sentence: str, matter: str) -> str | None:
 def read_votes(text: str, present: dict[str, int] | Iterable[str], government: Iterable[str]) -> list[Vote]:
     """The votes by show of hands in a stretch of the chair's words, in order. ``present`` names the groups of the
     chamber on the day, with their seats where a reading is to be checked against its outcome."""
+    text = text.replace(",\n", ", ")  # a list that goes on in the next paragraph (20/182)
     chamber, ruling = frozenset(present), frozenset(government)
     seats = present if isinstance(present, dict) else None
     questions = _questions(text)
@@ -393,15 +406,19 @@ def _read_vote(words: str, asked: list[tuple[int, int, str]], chamber: frozenset
     sentences = [(stop + at, side, sentence) for n, (_start, stop, side) in enumerate(asked)
                  for at, sentence in _sentences(words[stop:asked[n + 1][0] if n + 1 < len(asked) else len(words)])]
     end = len(words)
-    if undecided := next((n for n, (_at, _side, sentence) in enumerate(sentences) if _ELSEWHERE.search(sentence)), None):
-        if not any(_OUTCOME.search(sentence) for _at, _side, sentence in sentences[:undecided]):
-            return Vote(unread=True, words=words[:sentences[undecided][0]].strip())
-        sentences = sentences[:undecided]
+    for n, (at, _side, sentence) in enumerate(sentences):
+        if _ELSEWHERE.search(sentence) or _NEXT_ITEM.search(sentence) and not _OUTCOME.search(sentence):
+            if _ELSEWHERE.search(sentence) and not any(_OUTCOME.search(said) for _at, _side, said in sentences[:n]):
+                return Vote(unread=True, words=words[:at].strip())
+            sentences, end = sentences[:n], at
+            break
     try:
         for at, side, sentence in sentences:
-            if len(sentence) > 3000:  # the longest in the Protokolle has 1,339 characters, and the patterns are quadratic
+            if len(sentence) > 3000:  # the longest in the Protokolle has under 1,400 characters, and the patterns are quadratic
                 raise _Unknown(sentence)
             result = _result(sentence, matter)
+            if (result or vote.outcome) and _SLIP.search(sentence):
+                raise _Unknown(sentence)
             if result and vote.outcome is None:
                 vote.outcome = result
                 if _AS_BEFORE.search(sentence) and not answers and before is not None and before.outcome == vote.outcome and not before.unread:
@@ -460,7 +477,9 @@ def _resolve(sides: _Sides, chamber: frozenset[str], ruling: frozenset[str]) -> 
     """The sides with "die Koalition" and "der Rest" spelled out; None where a group stands on two of them."""
     if not ruling and any({"coalition", "opposition", "opposition" + ONLY_FRAKTIONEN} & many for _named, many in sides.values()):
         return None
-    sure = {side: {*named, *(ruling if "coalition" in many else ())} for side, (named, many) in sides.items()}
+    if "BSW" not in chamber and any("gruppen" in many for _named, many in sides.values()):
+        return None
+    sure = {side: {*named, *(ruling if "coalition" in many else ()), *(GRUPPEN if "gruppen" in many else ())} for side, (named, many) in sides.items()}
     fraktionen = chamber - GRUPPEN if "BSW" in chamber else chamber
     for label, whole in (("opposition", chamber - ruling), ("opposition" + ONLY_FRAKTIONEN, fraktionen - ruling), ("all but", chamber), ("rest", chamber), ("rest" + ONLY_FRAKTIONEN, fraktionen),
                          ("all", chamber), ("all" + ONLY_FRAKTIONEN, fraktionen)):
