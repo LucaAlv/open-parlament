@@ -30,15 +30,19 @@ _SPD = "Fraktion der Sozialdemokratischen Partei Deutschlands"
 _CDU = "Fraktion der Christlich Demokratischen Union/Christlich - Sozialen Union"
 
 
-def _stammdaten_mdb(mdb_id: str, vorname: str, nachname: str, *memberships: tuple[str, str, str]) -> dict[str, Any]:
+def _stammdaten_mdb(mdb_id: str, vorname: str, nachname: str, *memberships: tuple[str, str, str],
+                    gender: str, born: str, profession: str | None = None, **elected: str) -> dict[str, Any]:
     """One WP 20 ``MDB`` record as stammdaten.read_zip returns it: a Mandat
-    open at the Stand and one Fraktion/Gruppe row per (INS_LANG, VON, BIS)."""
+    open at the Stand and one Fraktion/Gruppe row per (INS_LANG, VON, BIS).
+    ``elected`` are the elements that say how the Mandat was won."""
     return {
         "ID": mdb_id,
         "NAMEN": [{"VORNAME": vorname, "NACHNAME": nachname, "ADEL": "", "PRAEFIX": "", "ORTSZUSATZ": "",
                    "HISTORIE_VON": "26.10.2021"}],
+        "BIOGRAFISCHE_ANGABEN": {"GESCHLECHT": gender, "GEBURTSDATUM": born, "BERUF": profession},
         "WAHLPERIODEN": [{
             "WP": "20", "MDBWP_VON": "26.10.2021", "MDBWP_BIS": "",
+            **dict.fromkeys(("WKR_NUMMER", "WKR_NAME", "WKR_LAND", "LISTE")), **elected,
             "INSTITUTIONEN": [{"INSART_LANG": "Fraktion/Gruppe", "INS_LANG": ins_lang, "MDBINS_VON": von, "MDBINS_BIS": bis}
                               for ins_lang, von, bis in memberships],
         }],
@@ -320,21 +324,19 @@ def seed_store(path: Path) -> dict[str, Any]:
             # sitting dates have different compositions; Petra's switch to the
             # CDU/CSU on 2024-06-01 comes after both, matching her speech-time
             # SPD label.
-            zugehoerigkeiten = derive.mdb_zugehoerigkeiten(
-                [
-                    _stammdaten_mdb("11001", "Ada", "Lovelace", (_SPD, "26.10.2021", "")),
-                    _stammdaten_mdb("11002", "Karl", "Marx", (_CDU, "26.10.2021", "")),
-                    _stammdaten_mdb(
-                        "11003", "Petra", "Wechsel", (_SPD, "26.10.2021", "01.06.2024"), (_CDU, "01.06.2024", "")
-                    ),
-                    _stammdaten_mdb(
-                        "11004", "Otto", "Austritt", (_CDU, "26.10.2021", "20.05.2024"), ("Fraktionslos", "20.05.2024", "")
-                    ),
-                ],
-                since_wahlperiode=20,
-            )
+            mdbs = [
+                _stammdaten_mdb("11001", "Ada", "Lovelace", (_SPD, "26.10.2021", ""), gender="weiblich", born="10.12.1970", profession="Mathematikerin",
+                                MANDATSART="Direktwahl", WKR_NUMMER="86", WKR_NAME="Aachen I", WKR_LAND="NW"),
+                _stammdaten_mdb("11002", "Karl", "Marx", (_CDU, "26.10.2021", ""), gender="männlich", born="05.05.1968", MANDATSART="Landesliste", LISTE="RP"),
+                _stammdaten_mdb("11003", "Petra", "Wechsel", (_SPD, "26.10.2021", "01.06.2024"), (_CDU, "01.06.2024", ""),
+                                gender="weiblich", born="01.01.1980", MANDATSART="Landesliste", LISTE="BE"),
+                _stammdaten_mdb("11004", "Otto", "Austritt", (_CDU, "26.10.2021", "20.05.2024"), ("Fraktionslos", "20.05.2024", ""),
+                                gender="divers", born="02.02.1990", MANDATSART="Landesliste", LISTE="BY"),
+            ]
+            zugehoerigkeiten = derive.mdb_zugehoerigkeiten(mdbs, since_wahlperiode=20)
             pulse_store.persist_seat_counts(
                 conn, zugehoerigkeiten, derive.party_seats(zugehoerigkeiten),
+                angaben=derive.mdb_angaben(mdbs, since_wahlperiode=20), mandate=derive.mdb_mandate(mdbs, since_wahlperiode=20),
                 stand=STAMMDATEN_STAND, sha256=STAMMDATEN_SHA256, now=now,
             )
         person_registry.reconcile(conn)

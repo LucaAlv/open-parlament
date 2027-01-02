@@ -484,8 +484,84 @@
         }
       }
     },
+    "mdb_angaben": {
+      "meaning": "Eine Zeile je MdB mit einem Mandat seit der 18. Wahlperiode: Geburtsjahr, Geschlecht und Beruf laut den MdB-Stammdaten zu ihrem Stand (mdb_stammdaten_stand). Leer, wenn keine Datei geladen war. Andere biografische Angaben der Datei, etwa Religion und Familienstand, sind nicht übernommen.",
+      "columns": {
+        "mdb_id": {
+          "meaning": "Personenkennung des Mitglieds in den MdB-Stammdaten, der Schlüssel zu mdb_mandate, mdb_zugehoerigkeiten und person_overview.mdb_id.",
+          "unit": "Achtstellige Quellkennung als Text.",
+          "source": "MdB-Stammdaten des Deutschen Bundestages (bundestag.de/services/opendata, MDB_STAMMDATEN.XML), Element ID.",
+          "license": "bundestag-stammdaten"
+        },
+        "birth_year": {
+          "meaning": "Geburtsjahr; die Datei nennt den Tag, übernommen ist nur das Jahr.",
+          "unit": "Jahreszahl als Ganzzahl oder NULL, wenn die Datei keines nennt.",
+          "source": "MdB-Stammdaten des Deutschen Bundestages (bundestag.de/services/opendata, MDB_STAMMDATEN.XML), Element GEBURTSDATUM (die letzten vier Stellen).",
+          "license": "bundestag-stammdaten"
+        },
+        "gender": {
+          "meaning": "Geschlecht, wie die Datei es angibt.",
+          "unit": "Textcode: männlich, weiblich oder divers; NULL, wenn die Datei keines nennt.",
+          "source": "MdB-Stammdaten des Deutschen Bundestages (bundestag.de/services/opendata, MDB_STAMMDATEN.XML), Element GESCHLECHT.",
+          "license": "bundestag-stammdaten"
+        },
+        "profession": {
+          "meaning": "Berufsangabe als freier Text, wie die Datei sie zu ihrem Stand führt; nicht der Beruf zur Zeit eines früheren Mandats.",
+          "unit": "Text oder NULL, wenn die Datei keinen nennt.",
+          "source": "MdB-Stammdaten des Deutschen Bundestages (bundestag.de/services/opendata, MDB_STAMMDATEN.XML), Element BERUF, mehrfache Leerzeichen zusammengefasst.",
+          "license": "bundestag-stammdaten"
+        }
+      }
+    },
+    "mdb_mandate": {
+      "meaning": "Eine Zeile je MdB und Wahlperiode ab der 18.: wie das Mitglied gewählt wurde. Leer, wenn keine Datei der MdB-Stammdaten geladen war. Beginn und Ende des Mandats stehen in mdb_zugehoerigkeiten.",
+      "columns": {
+        "mdb_id": {
+          "meaning": "Personenkennung des Mitglieds in den MdB-Stammdaten.",
+          "unit": "Achtstellige Quellkennung als Text (Verweis auf mdb_angaben.mdb_id).",
+          "source": "MdB-Stammdaten des Deutschen Bundestages (bundestag.de/services/opendata, MDB_STAMMDATEN.XML), Element ID.",
+          "license": "bundestag-stammdaten"
+        },
+        "wahlperiode": {
+          "meaning": "Wahlperiode des Mandats.",
+          "unit": "Nummer der Wahlperiode als Ganzzahl (ab 18).",
+          "source": "MdB-Stammdaten des Deutschen Bundestages (bundestag.de/services/opendata, MDB_STAMMDATEN.XML), Element WP.",
+          "license": "bundestag-stammdaten"
+        },
+        "mandatsart": {
+          "meaning": "Ob das Mitglied direkt im Wahlkreis oder über eine Landesliste gewählt wurde.",
+          "unit": "Textcode: Direktwahl oder Landesliste.",
+          "source": "MdB-Stammdaten des Deutschen Bundestages (bundestag.de/services/opendata, MDB_STAMMDATEN.XML), Element MANDATSART.",
+          "license": "bundestag-stammdaten"
+        },
+        "wahlkreis_nummer": {
+          "meaning": "Nummer des Wahlkreises, in dem die Person angetreten ist. Nur bei Direktwahl hat sie ihn gewonnen: Bei einem Mandat über die Landesliste ist es der Wahlkreis, in dem sie kandidiert hat. Nummern und Zuschnitt ändern sich zwischen den Wahlperioden.",
+          "unit": "Nummer als Ganzzahl oder NULL, wenn die Person in keinem Wahlkreis angetreten ist.",
+          "source": "MdB-Stammdaten des Deutschen Bundestages (bundestag.de/services/opendata, MDB_STAMMDATEN.XML), Element WKR_NUMMER.",
+          "license": "bundestag-stammdaten"
+        },
+        "wahlkreis_name": {
+          "meaning": "Name dieses Wahlkreises.",
+          "unit": "Name als Text oder NULL.",
+          "source": "MdB-Stammdaten des Deutschen Bundestages (bundestag.de/services/opendata, MDB_STAMMDATEN.XML), Element WKR_NAME.",
+          "license": "bundestag-stammdaten"
+        },
+        "wahlkreis_land": {
+          "meaning": "Land dieses Wahlkreises.",
+          "unit": "Textcode, einer von BW, BY, BE, BB, HB, HH, HE, MV, NI, NW, RP, SL, ST, SN, SH, TH; NULL ohne Wahlkreis.",
+          "source": "MdB-Stammdaten des Deutschen Bundestages (bundestag.de/services/opendata, MDB_STAMMDATEN.XML), Element WKR_LAND.",
+          "license": "bundestag-stammdaten"
+        },
+        "landesliste": {
+          "meaning": "Land der Landesliste, auf der die Person stand. Bei einer Direktwahl nennt die Datei sie nur manchmal. Sie kann ein anderes Land nennen als wahlkreis_land.",
+          "unit": "Textcode, einer von BW, BY, BE, BB, HB, HH, HE, MV, NI, NW, RP, SL, ST, SN, SH, TH; NULL, wenn die Datei keine Liste nennt.",
+          "source": "MdB-Stammdaten des Deutschen Bundestages (bundestag.de/services/opendata, MDB_STAMMDATEN.XML), Element LISTE.",
+          "license": "bundestag-stammdaten"
+        }
+      }
+    },
     "mdb_stammdaten_stand": {
-      "meaning": "Die MdB-Stammdaten-Datei, aus der mdb_zugehoerigkeiten und party_seats in diesem Build gebildet und Stimmen in vote_members und vote_fractions umgebucht sind: eine Zeile mit ihrem Stand und ihrer Prüfsumme, keine Zeile, wenn keine Datei geladen war (dann sind beide Tabellen leer und jede Stimme zählt, wo die Abstimmungsquelle das Mitglied führt).",
+      "meaning": "Die MdB-Stammdaten-Datei, aus der mdb_zugehoerigkeiten, party_seats, mdb_angaben und mdb_mandate in diesem Build gebildet und Stimmen in vote_members und vote_fractions umgebucht sind: eine Zeile mit ihrem Stand und ihrer Prüfsumme, keine Zeile, wenn keine Datei geladen war (dann sind diese Tabellen leer und jede Stimme zählt, wo die Abstimmungsquelle das Mitglied führt).",
       "columns": {
         "sha256": {
           "meaning": "SHA-256-Prüfsumme der zwischengespeicherten Zip-Datei, wie sie von bundestag.de geladen wurde.",
@@ -639,36 +715,6 @@
           "unit": "Projektkennung des Zusammenschlusses als Text.",
           "source": "Gemischte Quellen: DIP-API-Personenliste, XML-Rednerfraktion oder Bundestags-Abstimmungsmitgliederliste; normalisiert und im Personenregister mit dem zugehörigen Namen konsolidiert.",
           "license": "dip-oder-bundestag-abstimmungen"
-        },
-        "birth_year": {
-          "meaning": "Geburtsjahr laut abgeordnetenwatch-Profil.",
-          "unit": "Jahreszahl als Ganzzahl oder NULL.",
-          "source": "abgeordnetenwatch.de-Profil/API: birth_year als Profildatum; bei geteilten oder mehrdeutigen Identitäten gelten die dokumentierten Registerregeln.",
-          "license": "abgeordnetenwatch"
-        },
-        "gender": {
-          "meaning": "Geschlechtsangabe laut abgeordnetenwatch-Profil.",
-          "unit": "Abgeordnetenwatch-Profilwert als Textcode oder NULL.",
-          "source": "abgeordnetenwatch.de-Profil/API: gender als Profildatum; bei geteilten oder mehrdeutigen Identitäten gelten die dokumentierten Registerregeln.",
-          "license": "abgeordnetenwatch"
-        },
-        "profession": {
-          "meaning": "Berufsangabe laut abgeordnetenwatch-Profil.",
-          "unit": "Berufsangabe als Text oder NULL.",
-          "source": "abgeordnetenwatch.de-Profil/API: profession als Profildatum; bei geteilten oder mehrdeutigen Identitäten gelten die dokumentierten Registerregeln.",
-          "license": "abgeordnetenwatch"
-        },
-        "wahlkreis": {
-          "meaning": "Wahlkreisangabe laut abgeordnetenwatch-Profil.",
-          "unit": "Wahlkreisname als Text oder NULL.",
-          "source": "abgeordnetenwatch.de-Profil/API: wahlkreis als Profildatum; bei geteilten oder mehrdeutigen Identitäten gelten die dokumentierten Registerregeln.",
-          "license": "abgeordnetenwatch"
-        },
-        "bundesland": {
-          "meaning": "Bundeslandangabe laut abgeordnetenwatch-Profil.",
-          "unit": "Bundeslandname als Text oder NULL.",
-          "source": "abgeordnetenwatch.de-Profil/API: bundesland als Profildatum; bei geteilten oder mehrdeutigen Identitäten gelten die dokumentierten Registerregeln.",
-          "license": "abgeordnetenwatch"
         },
         "aw_politician_id": {
           "meaning": "Politikerkennung des abgeordnetenwatch-Profils; bei Treffern über die Redner-ID (aw_match = ext_id) dient sie als Identitätsschlüssel (identity_key `aw:<id>`), bei Namenstreffern nur als Hinweis.",
@@ -2567,6 +2613,18 @@
           "source": "MdB-Stammdaten des Bundestages und Teilnahme an namentlichen Abstimmungen.",
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
+        "gender": {
+          "meaning": "Geschlecht der Person laut den MdB-Stammdaten (mdb_angaben.gender); NULL ohne zugeordnetes Mandat seit der 18. Wahlperiode, etwa bei Mitgliedern des Bundesrates.",
+          "unit": "Textcode: männlich, weiblich, divers oder NULL.",
+          "source": "MdB-Stammdaten des Bundestages, über mdb_id zugeordnet.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "birth_year": {
+          "meaning": "Geburtsjahr der Person laut den MdB-Stammdaten (mdb_angaben.birth_year); NULL ohne zugeordnetes Mandat seit der 18. Wahlperiode.",
+          "unit": "Jahreszahl als Ganzzahl oder NULL.",
+          "source": "MdB-Stammdaten des Bundestages, über mdb_id zugeordnet.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
         "speeches": {
           "meaning": "Zahl der gespeicherten Reden der Person, auch der in einer Sprechrolle gehaltenen.",
           "unit": "Anzahl als Ganzzahl.",
@@ -2616,7 +2674,7 @@
           "license": "eigene-auswertung"
         },
         "mdb_id": {
-          "meaning": "MdB-Nummer der Person in den MdB-Stammdaten, der Schlüssel zu mdb_zugehoerigkeiten; NULL ohne zugeordnetes Mandat seit der 18. Wahlperiode.",
+          "meaning": "MdB-Nummer der Person in den MdB-Stammdaten, der Schlüssel zu mdb_zugehoerigkeiten, mdb_angaben und mdb_mandate; NULL ohne zugeordnetes Mandat seit der 18. Wahlperiode.",
           "unit": "MdB-Nummer als Text oder NULL.",
           "source": "MdB-Stammdaten des Bundestages, über die Redner-ID und den Namen zugeordnet.",
           "license": "eigene-auswertung-uebernommene-quelldaten"
