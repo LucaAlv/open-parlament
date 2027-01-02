@@ -1076,8 +1076,9 @@ def parse_redner(redner: ET.Element | None) -> dict[str, Any] | None:
     parts = [part for part in (title, first, namenszusatz(redner), last) if part]
     display_name = clean_text(" ".join(parts)) or elem_text(redner)
     if not first and not last and (label := _REDNER_LABEL_RE.match(clean_text(redner.tail))):
-        # The element holds a title alone (19/69 ID196901400, "Dr. h. c."); the label names the person.
-        display_name = clean_text(label.group("name"))
+        # The element holds a title alone (19/69 ID196901400, "Dr. h. c."); the label names the person,
+        # there with the university that gave it: "Dr. h. c. (NUACA) Albert Weiler (CDU/CSU)".
+        display_name = clean_text(re.sub(r"\([^()]*\)", " ", label.group("name")))
     if fraction and derive.zusammenschluss(fraction) is None:
         # Two people folded into one element ("SPDCDU/CSU", first name
         # "Dirk-UlrichAlexander"): no field of it can be trusted, but the label

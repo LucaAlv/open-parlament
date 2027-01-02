@@ -51,7 +51,7 @@ class SpeakerNameTests(unittest.TestCase):
 
     # Value: protects=Albert Weiler is named in 19/67 and 19/69; fails_when=a title alone is taken for the name; why_new=1 Rede and 2 Beiträge were stored under "Dr. h. c."; seam=none
     def test_a_speaker_whose_fields_hold_a_title_alone_has_the_name_of_the_label(self):
-        self.assertEqual(line("Dr. h. c. Albert Weiler (CDU/CSU):", title="Dr. h. c.", first="", last="")["display_name"], "Dr. h. c. Albert Weiler")
+        self.assertEqual(line("Dr. h. c. (NUACA) Albert Weiler (CDU/CSU):", title="Dr. h. c.", first="", last="")["display_name"], "Dr. h. c. Albert Weiler")
         self.assertEqual(line("", title="Dr. h. c.", first="", last="")["display_name"], "Dr. h. c.")
 
     def test_the_last_name_stays_the_word_others_name_the_person_by(self):

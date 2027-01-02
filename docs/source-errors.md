@@ -405,6 +405,16 @@ A list of places where an official source file says something wrong or files con
 - **Effect if uncorrected:** the Dossier prints the name so, and 11 Reden zu Protokoll of 19/189 (3), 20/36 (4) and 20/54 (4) belong to no item, because the annex names their item by its right label.
 - **Our side:** a `section` entry with an empty `begins` for each. Where the chair calls several items at once, the item has the first number called (18/156, 19/166, 20/189, 21/53). Garbled names of items without a Rede stay, because no entry reaches them (TODOS "Misfiled debates", item 5).
 
+### E34. 19/60, 19/67 and 19/69: the name fields of a speaker hold something else
+
+- **Status:** verified in the XML files 2027-01-02.
+- **Source and what is wrong:**
+  - 19/60 `ID196001500`: `<vorname>Carsten Sieling,</vorname><nachname>Bürgermeister</nachname>`. The office stands in the field of the last name.
+  - 19/67 `ID196707500` and 19/69 `ID196901400` and `ID196904600`: the name holds `<titel>Dr. h. c.</titel>` and no first or last name.
+- **What it should be:** `<vorname>Carsten</vorname><nachname>Sieling</nachname>` with the office in `<rolle>`; `<vorname>Albert</vorname><nachname>Weiler</nachname>`. The label printed after each element names both ("Dr. Carsten Sieling, Bürgermeister (Bremen):", "Dr. h. c. (NUACA) Albert Weiler (CDU/CSU):").
+- **Effect if uncorrected:** the speakers are called "Dr. Carsten Sieling, Bürgermeister" and "Dr. h. c.".
+- **Our side:** `validate_dip_protocol.parse_redner` splits a first name that ends in a comma, and takes the name from the label where both fields are missing, without the university in brackets.
+
 ### E27. 19/26, 19/118, 19/125, 20/80 and 21/109: the Inhaltsverzeichnis of the XML prints wrong pages for whole runs of Reden
 
 - **Status:** verified 2026-12-28 on the XML and the PDF of the five sittings. The PDF's own Inhaltsverzeichnis prints the right pages; only the XML's is wrong.

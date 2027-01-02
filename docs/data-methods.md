@@ -289,7 +289,7 @@ Kurzinterventionen, Erwiderungen, mündliche Erklärungen, zu Protokoll gegebene
 
 **Sitzungen.** Dieser Bestand, CPP-BT und beide: WP 18 244, 244, 244; WP 19 239, 239, 239; WP 20 214, 214, 214; WP 21 116, 94, 94. 18/20 hat in der Redetabelle von CPP-BT keine Zeile und fehlt auch hier (siehe „Ausgeschlossene Sitzungen“). Die 22 Sitzungen 21/95 bis 21/116 sind jünger als die Version 2026-09-19.
 
-**Name und Fraktion auf gemeinsamen Rede-IDs.** Der Nachname weicht bei 319 von 81.414 verglichenen Rede-IDs ab. Alle fallen in zwölf geprüfte Paare: Schreibweisen (Dağdelen, Özoğuz), Namensänderungen, ein Namenszusatz und Reden, deren XML den Namen fehlerhaft druckt (`scripts/cpp_bt_known_differences.tsv`). Die Fraktion weicht bei 1 von 71.322 ab (20/94 `ID209407600`; `docs/source-errors.md`, C5).
+**Name und Fraktion auf gemeinsamen Rede-IDs.** Der Nachname weicht bei 299 von 81.414 verglichenen Rede-IDs ab. Alle fallen in zehn geprüfte Paare: Schreibweisen (Dağdelen, Özoğuz), Namensänderungen und Reden, deren XML den Namen fehlerhaft druckt (`scripts/cpp_bt_known_differences.tsv`). Die Fraktion weicht bei 1 von 71.322 ab (20/94 `ID209407600`; `docs/source-errors.md`, C5).
 
 **Was der Abgleich nicht zeigt.** Er vergleicht Kennungen, Namen und Fraktionen, nicht den Text. Nach dem Codebook von CPP-BT stammt dessen Redetext aus den Absätzen des `<rede>`-Elements, ohne die Einleitung des Redners, Kommentare, Zitate und Bemerkungen des Präsidiums; ob Zwischenfragen anderer Redner darin stehen, sagt es nicht. Er erfasst nur Einheiten mit einer Rede-ID, also nicht die Fragestunde. CPP-BT entsteht wie dieser Datensatz automatisch aus demselben XML; Übereinstimmung beweist nicht, dass beide richtig sind.
 

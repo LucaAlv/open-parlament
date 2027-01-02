@@ -469,13 +469,13 @@ Paths the check does not cover at all; `xml_contributions` has the same gaps:
 ### The store columns for the Dossier (schema 27): what the land review of 2026-12-31 leaves
 
 **What:** points the `/land` review of `claude/dossier-store` (a fresh-eyes subagent, `code-review` at high, Codex) found and the fix-now rule defers. No figure of today's pages is wrong through 2 to 4.
-1. `validate_dip_protocol.parse_redner` joins titel, vorname and nachname and drops `<namenszusatz>`, so the Dossier, `speeches.speaker_name` and `contributions.speaker_name` name "Dr. Ursula Leyen" where the Protokoll prints "Dr. Ursula von der Leyen" (18/100 `ID1810005200`). It reaches 149 of 61,787 Reden (von der Leyen 42, de Maizière 38, Graf Lerchenfeld 18, von Notz 16, van Aken 13, von Marschall 9, Freiherr von Stetten 5, de Vries 5, von der Marwitz 3) and 129 Beiträge. In 43 and 16 of them the XML has no `<namenszusatz>`, only the label printed after `<redner>` names it (18/10 `ID1801002700`). Older than the columns; the codebook now says so. The fix moves Dossier names and can move `mps.display_name` and the evidence a person is bound by, so it needs a replay with `compare_store_values.py` and a page compare. Then correct the codebook entry of `speeches.speaker_name` and `docs/project-documentation.md`. In the same pass: 19/60 `ID196001500` is stored as "Dr. Carsten Sieling, Bürgermeister", the office inside the name.
+1. ~~The speaker names without their Namenszusatz.~~ Done in v0.50.67.0.
 2. The facts name an item after its lead position without looking at `agenda_item_positions.placed_by_paper` (`facts._RANKED_POSITIONS_CTE`), while votes and Politikfelder pass over such links (`derive.py`, the filter on `by_paper`). In 954 items the lead is one placed by its paper; 46 of them have Reden. Decide whether the facts should pass over them too. The column now makes that possible.
 3. `validate_store_gate.input_snapshot` runs the current code on the store before its replay, so an input of schema 25 gives `unavailable: no such column: s.speaker_name` and fails `replay_vs_input` with that cause (its docstring says so). Its comparison needs none of the new columns. Until the reference store is upgraded, give the gate an upgraded input, or let `collect_abgeordnete` read a projection without them.
 4. `compare_store_values.py` and `validate_store_gate.py` name none of the new tables and columns, so a later shift in them is not reported.
 
-**Effort:** M (1), S (the rest)
-**Priority:** P1 (1), P3 (the rest)
+**Effort:** S
+**Priority:** P3
 **Depends on:** None
 
 ### The Dossier reads the store (A4 slice 5): what the land review of 2027-01-01 leaves
@@ -3476,14 +3476,6 @@ Since v0.30.0.0 every export carries `LICENSE-DATA.md`, so `--publish` is reacha
 **Priority:** P1
 **Depends on:** Stage 1 of the roadmap and the conditions of ADR 0003's amendment of 2026-12-14
 
-### One agenda item holds a page number as its end quadrant
-
-**What:** `agenda_items.page_end_quadrant` reads "4038" in one row of the reference store (sitting `protocol_id` 666, Tagesordnungspunkt 1, "Befragung der Bundesregierung", pages 4035 B to 4038). Seen 2026-12-31 in the code list the export makes of that column. Find out whether the protocol's table of contents prints it so or the parser takes the page for the quadrant; a value other than A to D should be NULL.
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** None
-
 ### Release pipeline: deferred /ship review findings (lane/release, 2026-10-31)
 
 **What:** What the reviews of the release pipeline left open. The numbers are those of the reviews, so that code comments and older notes still find them; items that are missing are done or were dropped (`git log -S"<item text>" -- TODOS.md`). No normal run reaches any of them.
@@ -4257,6 +4249,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "One agenda item holds a page number as its end quadrant", and item 1 of "The store columns for the Dossier (schema 27)" (names without their Namenszusatz): v0.50.67.0, 2027-01-02, branch `claude/rows-names-5ed4af`. 152 Reden and 176 Beiträge name their speaker as the Protokoll does; 18/45 prints the page in the place of the quadrant, which is now NULL.
 - "A replay can leave a report's DIP warnings one replay behind": v0.50.38.0 and v0.50.59.0, 2027-01-01, branches `claude/dossier-store` and `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting again and restates its notices with them.
 - Faster rebuilds (request of 2026-12-31): v0.50.65.0, 2027-01-01, branch `claude/faster-rebuilds`. A rebuild waits for the disk once, before the new store takes the old one's place. The gain is small: a full replay took 478 s instead of 498 s, and 639 s instead of 703 s beside a test suite, one run each. What stays open is under "Faster rebuilds: review findings (2027-01-01)".
 - "Vote links: the Vorgang-level side of patterns B and C", item 1, with the DIP links of the 80 Tagesordnungspunkte whose page range moved ("Reden whose Inhaltsverzeichnis entry prints no page"): v0.50.59.0, 2027-01-01, branch `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting with its items again (`rematch_dip_records`), and an online update does after a change of the rule (`DIP_MATCH_VERSION`). Item–position links 18,836 → 18,876, item–Drucksache links 76,992 → 77,104, rows of `agenda_item_politikfelder` 14,519 → 14,521, no vote link moves. What is left stands in that entry.
