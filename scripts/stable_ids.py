@@ -215,7 +215,7 @@ def document_number(number: Any, issuer: str = "BT") -> str | None:
     """The number text a Drucksache is keyed by: whitespace collapsed, and a
     Bundestag number without leading zeros (20/08601 is 20/8601). Bundesrat
     forms stay as printed: their year part is two digits on purpose."""
-    text = " ".join(str(number or "").replace("\xa0", " ").split())
+    text = key_text(number or None)
     if not text:
         return None
     match = _BT_NUMBER.fullmatch(text) if issuer == "BT" else None

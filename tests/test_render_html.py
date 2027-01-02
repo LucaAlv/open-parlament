@@ -442,6 +442,45 @@ class TopWordingTests(unittest.TestCase):
             with self.subTest(first=parts[0]):
                 self.assertEqual(self._parts(self._head(paragraphs)[0]), parts)
 
+    # Value: protects=the weight of a subject title is for titles alone; fails_when=a bold "und" or a KOM number stands at 600, or losing it
+    #   the line leaves its part; why_new=24 bold lines are only "und", "mit" or "sowie", 22 a KOM number (18/103 Zusatzpunkt 4); seam=top_parts
+    def test_a_bold_line_that_names_no_subject_has_the_weight_of_the_text(self) -> None:
+        for line in ("und", "mit", "sowie", "KOM(2014) 212 endg.; Ratsdok. 8842/14", "KOM (2014)180 endg."):
+            with self.subTest(line):
+                head, _ = self._head((("T_NaS", "Beratung des Antrags der Fraktion der SPD"), ("T_fett", "Meere schützen"), ("T_fett", line), ("T_fett", "Flüsse schützen")))
+                self.assertEqual(self._parts(head), [f"Beratung des Antrags der Fraktion der SPD Meere schützen {line} Flüsse schützen"])
+                self.assertEqual([p.text() for p in head.select(".top-subject")], ["Meere schützen", "Flüsse schützen"])
+
+    # Value: protects=the title of a dash entry stands in the entry; fails_when=a second tab after the dash counts as its column, so the title falls
+    #   out to the left; why_new=20/119 TOP 6, 20/194 TOP 32; seam=top_parts
+    def test_a_title_below_a_dash_with_two_tabs_stays_in_its_entry(self) -> None:
+        head, _ = self._head((("T_NaS", "\t\tBeratung der Beschlussempfehlung"), ("T_NaS", "\t\t–\tzu dem Antrag"), ("T_fett", "\t\t\tEntlastung"),
+                              ("T_NaS", "\t\t–\t\tzu der Unterrichtung"), ("T_fett", "\t\t\tBemerkungen 2023")))
+        self.assertEqual(self._parts(head), ["Beratung der Beschlussempfehlung – zu dem Antrag Entlastung – zu der Unterrichtung Bemerkungen 2023",
+                                             "zu dem Antrag Entlastung", "zu der Unterrichtung Bemerkungen 2023"])
+
+    # Value: protects=a number the Protokoll sets in a column of its own is a marker; fails_when=it sticks to the text, or a number inside a
+    #   text becomes one; why_new=21/77 item 7, 21/91 item 1, which showed two Eidesleistungen as one; seam=top_parts
+    def test_a_number_before_a_tab_is_a_marker(self) -> None:
+        head, _ = self._head((("T_NaS", "\t1\tEidesleistung des Bundesministers für Verkehr"), ("T_NaS", "\t2\tEidesleistung des Bundesministers für Gesundheit")))
+        self.assertEqual([m.text() for m in head.select(".top-marker")], ["1", "2"])
+        self.assertEqual(self._parts(head), ["Eidesleistung des Bundesministers für Verkehr", "Eidesleistung des Bundesministers für Gesundheit"])
+        head, _ = self._head((("T_NaS", "\tVereinbarte Debatte"), ("T_fett", "\t70 Jahre NATO")))
+        self.assertEqual(head.select(".top-marker"), [])
+
+    # Value: protects=a title printed bold stays text; fails_when=it reaches the page as markup; why_new=no test failed without the escape; seam=parts_as_printed
+    def test_a_hostile_title_stays_text(self) -> None:
+        head, _ = self._head((("T_NaS", "Beratung des Antrags"), ("T_fett", "<script>alert(1)</script>")))
+        self.assertEqual(head.select("script"), [])
+        self.assertIn("<script>alert(1)</script>", head.text())
+
+    # Value: protects=where a heading stops being a title; fails_when=TOP_TITLE_CHARS moves; why_new=120 and 200 passed every test; seam=top_parts
+    def test_a_heading_of_140_characters_is_a_title_and_one_of_141_is_not(self) -> None:
+        for length, titles in ((140, 0), (141, 1)):
+            with self.subTest(length):
+                head, _ = self._head((("T_NaS", "x" * length),))
+                self.assertEqual(len(head.select(".top-parts")), titles)
+
     # Value: protects=the bold note that the lead committee of a referral is disputed stays with the item it is about, at normal weight, and the next item still starts a part; fails_when=the note opens a part, is set as a subject, or hides that the Drucksache ended the item; why_new=18/167 Zusatzpunkt 5 and 19/20 TOP 15 showed it as an item of its own; seam=render_html
     def test_a_disputed_lead_committee_is_a_note_on_the_item_above_it(self) -> None:
         head, _ = self._head((

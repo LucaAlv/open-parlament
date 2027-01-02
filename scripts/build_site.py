@@ -149,7 +149,7 @@ import weekly
 from derive import V1_FIRST_WAHLPERIODE
 from publication_state import Gap, GapReason
 from stable_ids import (
-    agenda_keys, agenda_occurrence_id, canonical_dip_person_id, document_sort_key,
+    agenda_keys, agenda_occurrence_id, canonical_dip_person_id, document_sort_key, key_text,
     parse_wahlperiode, roster_occurrence_id, source_index, speech_rede_id,
 )
 # Public components are fixed product structure. EnrichmentSelection is the
@@ -1352,7 +1352,7 @@ def profile_rede_id(protocol_id: Any, item: dict[str, Any], key: str, speech: di
     entry at the same position (the parser takes the first five Reden), whose
     sequence persist reads, so a withheld Rede before it cannot shift the id."""
     if key == "xml_contributions":
-        return " ".join(str(speech.get("rede_id") or "").replace("\xa0", " ").split()) or None
+        return key_text(speech.get("rede_id"))
     sequence = speech.get("sequence")
     if key == "xml_speakers_first":
         full = item.get("xml_speakers") or []

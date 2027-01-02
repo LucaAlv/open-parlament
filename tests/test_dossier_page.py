@@ -77,6 +77,7 @@ class DossierWordingTests(unittest.TestCase):
     def test_the_ranking_names_subject_and_procedure(self) -> None:
         first, second = (row.text() for row in self.page.select(".ranking")[0].select("li")[:2])
         self.assertIn("Gesetz zur Anpassung des Waldes", first)
+        self.assertTrue(first.startswith("Tagesordnungspunkt 1 "), first)
         self.assertIn("3 von 6 Reden (50 %)", first)
         self.assertIn("Moore trockenlegen Beratung des Antrags der Fraktion der AfD", second)
         self.assertIn("3 von 6 Reden (50 %)", second)

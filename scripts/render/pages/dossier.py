@@ -138,6 +138,12 @@ def cut_gap(report: dict[str, Any]) -> Html | None:
     )
 
 
+def _name_of(contribution: Mapping[str, Any], item: Any) -> str:
+    """What two Beiträge with one key have in common: the rede id, or the place the key is made of without one."""
+    rede_id = key_text(contribution.get("rede_id"))
+    return f"rede id {rede_id!r}" if rede_id else f"agenda item {item!r} and sequence {contribution['sequence']}, and have no rede id"
+
+
 def refuse_repeated_card_keys(report: dict[str, Any], protocol: dict[str, Any]) -> None:
     """A card's HTML id is its Beitrag's occurrence id, which covers the whole
     protocol, so two Beiträge with one key (a rede id equal after key_text) would
@@ -150,7 +156,7 @@ def refuse_repeated_card_keys(report: dict[str, Any], protocol: dict[str, Any]) 
         for c in source.get("xml_contributions") or []:
             key = contribution_occurrence_id(protocol.get("id"), agenda_key, c["sequence"], c.get("rede_id"))
             if key in seen:
-                raise ValueError(f"protocol {protocol.get('id')}: two Beiträge share rede id {key_text(c.get('rede_id'))!r}, so their cards would share one HTML id")
+                raise ValueError(f"protocol {protocol.get('id')}: two Beiträge share {_name_of(c, agenda_key)}, so their cards would share one HTML id")
             seen.add(key)
 
 
@@ -444,6 +450,12 @@ _TOP_MARKER = re.compile(
 #: that the lead committee of its referral is disputed.
 _TOP_REFERENCE = re.compile(r"Drucksachen? \d|Federführung strittig")
 
+#: What some protocols print bold between two titles though it names nothing: a joining word, the number of a proposal.
+_TOP_JOINING = re.compile(r"und|mit|sowie|KOM ?\(\d{4}\).*")
+
+#: A number in a column of its own ("1→Eidesleistung …") marks an item whatever follows it.
+_TOP_NUMBER = re.compile(r"\t*(\d+)\t+")
+
 #: What still belongs to an item after its Drucksache: the report on it, what it is about, and
 #: the rest of the committees it goes to. Anything else opens the next item.
 _TOP_SAME_ITEM = re.compile(r"(?:\w+ )?(?:Beschlussempfehlung|Bericht)\b|hier:|Stellungnahme\b|Ausschuss für\b")
@@ -499,6 +511,8 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
         text = derive.clean_text(paragraph["text"])
         match = _TOP_MARKER.match(text)
         marker, dash, start = match["marker"].strip(), match["dash"], match.end()
+        if not marker and (number := _TOP_NUMBER.match(paragraph["text"])):
+            marker, dash, start = number[1], None, len(number[1]) + 1
         if part and marker and subject and after_subject and not after_reference:
             # "b)" printed bold right below "hier: a)" (19/68): a list inside the title, no item.
             marker, dash, start = "", None, 0
@@ -508,7 +522,8 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
         # The tabs up to a text are its column in print. Wahlperiode 18 and 19 print
         # almost none (0), 20 only some: there only a report leaves an entry, once it can
         # be on several.
-        column = paragraph["text"].count("\t")
+        # A second tab after a dash moves its text, not the entry (20/119 TOP 6).
+        column = re.sub(r"(–\t)\t+", r"\1", paragraph["text"]).count("\t")
         if part and not marker and not dash:
             if entry and (
                 column < entry_column if column
@@ -533,7 +548,7 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
             entry, entry_column, entries = {"marker": dash, "content": []}, column, entries + 1
             part["content"].append(entry)
         (entry or part)["content"].append({
-            "subject": subject and not reference and not apart,
+            "subject": subject and not reference and not apart and not _TOP_JOINING.fullmatch(text),
             "text": text[start:],
         })
         # The next item can follow a reading as it follows a Drucksache.
