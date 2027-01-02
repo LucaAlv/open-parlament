@@ -3517,6 +3517,8 @@ Since v0.30.0.0 every export carries `LICENSE-DATA.md`, so `--publish` is reacha
 **Priority:** P2
 **Depends on:** The release script
 
+**Seen in the rehearsal of 2027-01-02 (wording only, P4):** `CHANGES.md` lists the withheld units sorted as text (18/10, 18/110, 18/26) and gives the reason as a code (`refused_nested_contribution`, `reviewed`), which a stranger cannot read. Sort by sitting number and print the reason in German, as `DATA.md` does for the codes.
+
 ### A DOI per release and a citation file
 
 **Done:** `CITATION.cff` at the repository root (v0.26.0.0, #123), guarded by `tests/test_citation_file.py`. It claims no DOI, version or date. `repository-code` is in since 2026-11-14; `url` (https://open-parlament.de) waits until the site is online. The root `LICENSE` (MIT, code only) exists since v0.30.0.0.

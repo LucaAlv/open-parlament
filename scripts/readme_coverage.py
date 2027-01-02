@@ -7,11 +7,13 @@
 The block stands between two HTML comments. The first holds the facts as JSON
 and the text after it is ``render`` of them, so a test can hold the text to its
 facts without a store, and ``--check`` can hold the facts to the export that is
-about to be released (docs/release-policy.md). The facts come from the export's
-``datenstand.json`` and from the list of sittings DIP gave the last online build
-(``plenarprotokoll-catalog.json`` beside the exports directory). An export that
-lacks a listed sitting is refused, as ``--publish`` refuses it: the block would
-count the sitting as missing and not name it.
+about to be released (docs/release-policy.md). A later catalog with the same
+figures fits too, because the text names the one it was counted against. The
+facts come from the export's ``datenstand.json`` and from the list of sittings
+DIP gave the last online build (``plenarprotokoll-catalog.json`` beside the
+exports directory). An export that lacks a listed sitting is refused, as
+``--publish`` refuses it: the block would count the sitting as missing and not
+name it.
 
 Exit codes: 0 the block fits (``--check``) or was written, 1 it does not fit,
 2 an input is unusable.
@@ -124,7 +126,7 @@ def render(facts: dict[str, Any]) -> str:
         f"**Covered range (v1):** every Sitzung of Wahlperiode {wahlperioden[0][0]} to {wahlperioden[-1][0]} that the DIP catalog lists with "
         f"Plenarprotokoll XML, from {facts['first'][0]} ({facts['first'][1]}) on. In the reference store that is {held} of {listed} Sitzungen, "
         f"up to {facts['last'][0]} ({facts['last'][1]}): {_and([_held(*entry) for entry in wahlperioden])}. "
-        f"The catalog was last fetched on {facts['catalog_fetched']}{waiting}. What is missing:",
+        f"These figures were counted against the DIP catalog of {facts['catalog_fetched']}{waiting}. What is missing:",
     ]
     if facts["excluded"]:
         lines.append(_excluded_line(facts["excluded"]))
@@ -199,9 +201,11 @@ def main(argv: list[str] | None = None) -> int:
     except (InputError, OSError, UnicodeDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    counted = old.get("catalog_fetched")
+    fitting = {**new, "catalog_fetched": counted} if isinstance(counted, str) and counted < new["catalog_fetched"] else new
     changed = [f"  {name}: README {json.dumps(old.get(name))}, export {json.dumps(new.get(name))}"
-               for name in sorted(old.keys() | new.keys()) if old.get(name) != new.get(name)]
-    if changed or text != render(new):
+               for name in sorted(old.keys() | new.keys()) if old.get(name) != fitting.get(name)]
+    if changed or text != render(fitting):
         print("\n".join([f"{args.readme}: the covered range does not fit this export; run --write", *changed]))
         return 1
     print(f"{args.readme}: the covered range fits this export")

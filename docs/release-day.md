@@ -2,7 +2,7 @@
 
 These are the commands of the release day, in order, each with what a good result looks like and what to do when it fails. The rules behind them are in [the release policy](release-policy.md). Everything up to step 9 can be repeated and leaves nothing outside this computer. **Step 10 publishes, and a published version cannot be taken back or changed.**
 
-Plan about three hours. The store gate (step 4) takes half an hour to an hour and needs nobody beside it.
+Plan about three hours. Steps 1 to 8 took one hour on 2027-01-02, of which the store gate (step 4) took 48 minutes. It needs nobody beside it.
 
 **One rule for the whole day:** the gate, the export and the release must come from the same commit, and the commit must be on GitHub. So nothing is merged, committed, pulled or switched in this checkout between step 4 and step 10. A fix found after step 4 is merged first, and then the day starts again at step 1.
 
@@ -60,7 +60,7 @@ V="$(scripts/publish_release.sh --next-version)"; R=".context/release-$V"; echo 
 
 **Good:** both end with exit code 0. The build leaves „Angabe folgt.“ in Impressum and Datenschutz, because the release does not need the operator's details. Step 11, item 4, builds the site for the deploy.
 
-**If not:** the check names the figures that differ. Run it with `--write` in place of `--check`, merge the changed `README.md` through a pull request, and start again at step 1. This comes before the gate because every commit after the gate costs a new gate.
+**If not:** the check names the figures that differ. (A later `catalog_fetched` alone is no difference: an online build after the README was written fetches the list again.) Run it with `--write` in place of `--check`, merge the changed `README.md` through a pull request, and start again at step 1. This comes before the gate because every commit after the gate costs a new gate.
 
 ## 4. Copy the store and run the gate on the copy
 
@@ -113,7 +113,7 @@ CPP_BT="$(ls ~/agent-runs/t4/cpp-bt/CPP-BT_*_DE_CSV_Reden_Metadaten.zip | tail -
 grep -E '^ids_only_ours|read_by_hand' "$R-cpp-bt.tsv" | grep -v "$(printf '\tratio\t')"
 ```
 
-**Good:** `exit 0`, `ids_only_ours` is 0, and no other line is printed. The command leaves out the `ratio` rows (1,699 on 2026-12-28): they compare word counts, are a lead and no error, and belong to the review of the release.
+**Good:** `exit 0`, `ids_only_ours` is 0, and no other line is printed. The command leaves out the `ratio` rows (1,703 on 2027-01-02): they compare word counts, are a lead and no error, and belong to the review of the release.
 
 **If not:** each printed row is a difference that nobody has explained. Read it in the protocol. An error of ours stops the release (a P1 entry in `TODOS.md`). A difference that is right, such as a spelling, goes into `scripts/cpp_bt_known_differences.tsv` with its reason; that is a commit, so it can also wait for the review of the release (`docs/release-review.md`, step 4), as long as our value is the right one. If the zip is missing, download it first: the comparison belongs to the gate before the first release (`TODOS.md`, "Coverage gate before the first data release"), and no script checks that it ran.
 
@@ -157,7 +157,7 @@ gunzip -c "release/data-$V"/*.gz | grep -a -c "$HOME"; grep -l "$HOME" "release/
 open "release/data-$V/CHANGES.md" "release/data-$V/DATA.md"
 ```
 
-**Good:** the first command prints "checksums fit", then the number of files and their size (59 files and about 600 MB on 2026-12-28); the second prints `0` and no file name (no path of this computer is in the files). `CHANGES.md` is the text of the release page. Read it as a stranger would: the version, the number of Plenarprotokolle and Abstimmungen, the pointer to `LICENSE-DATA.md` for the licence, the two ways to send a confidential request.
+**Good:** the first command prints "checksums fit", then the number of files and their size (82 files and 605 MB on 2027-01-02); the second prints `0` and no file name (no path of this computer is in the files). `CHANGES.md` is the text of the release page. Read it as a stranger would: the version, the number of Plenarprotokolle and Abstimmungen, the pointer to `LICENSE-DATA.md` for the licence, the two ways to send a confidential request.
 
 **If not:** no wording can be fixed by hand here, since every file is generated and checked. Fix the source through a pull request and start again at step 1.
 

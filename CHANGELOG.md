@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.81.0] - 2027-01-02
+
+The README names the day of the DIP list of sittings its figures were counted against. It used to say when the list was last fetched, which became false with the next update of the store. DIP is the Bundestag's documentation system. No figure in the data or the README moves.
+
+### Fixed
+
+- **The release no longer stops because the list of sittings is newer than the README.** The check before a release compares the README's figures with the store. It failed in the rehearsal of 2027-01-02, although every figure was the same, because the store held the list of 2027-01-02 and the README named that of 2026-12-31. Now a newer list passes when every figure is the same. A changed figure, a sentence edited by hand or a store older than the README still fails.
+
+### Changed
+
+- **The guide for the release day gives the figures of the rehearsal.** A release has 82 files and 605 MB (59 files and about 600 MB before). The comparison with CPP-BT, another collection of Bundestag speeches, lists 1,703 differences in word counts (1,699 before). Steps 1 to 8 took one hour, 48 minutes of it for the check of the store.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.
