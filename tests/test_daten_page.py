@@ -237,7 +237,7 @@ class DatenPageTests(unittest.TestCase):
         name = "r7-politikfelder-jahre"
         with_release = self.page(published(self.manifest))
         block = recipe(with_release, name)
-        self.assertEqual(re.findall(r'<th scope="col"[^>]*>(.*?)</th>', block), [
+        self.assertEqual([name.replace("<wbr>", "") for name in re.findall(r'<th scope="col"[^>]*>(.*?)</th>', block)], [
             "wahlperiode", "jahr", "fraktion", "politikfeld", "anteil_zeichen_prozent", "plenum_zeichen_prozent", "duenn"])
         rows = re.findall(r"<tr ?>(<th scope=\"row\".*?)</tr>", block, re.S)
         self.assertEqual(len(rows), 5)
