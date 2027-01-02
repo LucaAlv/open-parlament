@@ -549,7 +549,7 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .contribution { padding: var(--s4) 0 0 var(--s5); border-top: 1px solid var(--hair); scroll-margin-top: var(--s2); }
 .contribution:last-child { padding-bottom: var(--s4); border-bottom: 1px solid var(--hair); }
 .contribution > * + * { margin-top: var(--s2); }
-.contribution > h4 a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+.contribution > h4 a { display: inline-block; padding-block: 14px; margin-block: -14px; }
 .speech-after { display: flex; flex-wrap: wrap; gap: 0 var(--s5); margin-bottom: var(--s4); font: var(--t-note); letter-spacing: var(--ls-note); }
 .speech-after a { display: inline-flex; align-items: center; min-height: var(--target); }
 .beleg, .gap-title[id] { scroll-margin-top: var(--s2); }
