@@ -425,7 +425,7 @@ class SharedRednerIdTests(RegistryFixture, unittest.TestCase):
         with self.correction_file({}):
             with self.assertRaisesRegex(registry.RegistryError, "Redner-IDs printed for more than one person: "
                                         r"11002190 \(Dr. Hermann Otto Solms, Dr. Wolfgang Schäuble\); "
-                                        r"11004105 \(Dr. Frank-Walter Steinmeier, Dr. Thomas Maizière, Dr. Thomas de Maizière\); "
+                                        r"11004105 \(Dr. Frank-Walter Steinmeier, Dr. Thomas de Maizière\); "
                                         r"999990055 \(Monika Heinold, Thomas Heilmann\)\."):
                 self.build_t4()
 

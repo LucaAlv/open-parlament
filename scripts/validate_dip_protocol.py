@@ -1035,6 +1035,25 @@ def called_drucksachen(top: ET.Element, *, heading: str, speech_count: int) -> l
 _REDNER_LABEL_RE = re.compile(r"^(?P<name>.+?)\s*\((?P<fraktion>[^()]+)\)\s*:?$")
 
 
+#: The words a Namenszusatz is made of, as a printed label sets them before the last name.
+_ZUSATZ_WORD = r"(?:von|van|vom|der|den|dem|de|in|zu|zum|zur|Graf|Gräfin|Freiherr|Freifrau)"
+
+
+def namenszusatz(redner: ET.Element) -> str:
+    """The words between a speaker's first and last name ("von der", "de", "Graf"), empty
+    where there are none or ``<vorname>`` holds them already ("Alexander Graf"). WP 18 prints
+    some only in the label after the element (18/10 ``ID1801002700``). They stand in the shown
+    name only: ``last_name`` stays the word the chair and DIP name a person by."""
+    name = redner.find("name")
+    first, last, particle = (child_text(name, tag) for tag in ("vorname", "nachname", "namenszusatz"))
+    if particle:
+        return "" if f" {particle} " in f" {first} " else particle
+    if not first or not last:
+        return ""
+    label = re.search(rf"(?<!\S){re.escape(first)} ((?:{_ZUSATZ_WORD} )+){re.escape(last)}(?![\w-])", clean_text(redner.tail).split(":")[0])
+    return label[1].strip() if label else ""
+
+
 def parse_redner(redner: ET.Element | None) -> dict[str, Any] | None:
     if redner is None:
         return None
@@ -1048,10 +1067,17 @@ def parse_redner(redner: ET.Element | None) -> dict[str, Any] | None:
     title = child_text(name, "titel")
     first = child_text(name, "vorname")
     last = child_text(name, "nachname")
+    if first.endswith(",") and " " in first:
+        # The whole name in <vorname> and the office in <nachname> (19/60 ID196001500:
+        # "Carsten Sieling," "Bürgermeister"); the label gives effective_role the office.
+        first, last = first.rstrip(",").rsplit(" ", 1)
     fraction = child_text(name, "fraktion") or None
     role_long, role_short = rede_turns.effective_role(redner)
-    parts = [part for part in (title, first, last) if part]
+    parts = [part for part in (title, first, namenszusatz(redner), last) if part]
     display_name = clean_text(" ".join(parts)) or elem_text(redner)
+    if not first and not last and (label := _REDNER_LABEL_RE.match(clean_text(redner.tail))):
+        # The element holds a title alone (19/69 ID196901400, "Dr. h. c."); the label names the person.
+        display_name = clean_text(label.group("name"))
     if fraction and derive.zusammenschluss(fraction) is None:
         # Two people folded into one element ("SPDCDU/CSU", first name
         # "Dirk-UlrichAlexander"): no field of it can be trusted, but the label
@@ -4214,6 +4240,9 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 own_text = SpeechText(protocol_text.join_paragraphs(merged), merged, own_text.unattributed_chars)
             text, paragraphs, unattributed_chars = own_text
             page_ref = entry_pages.get(rid or "") or rid_pages.get(rid or "")
+            if page_ref and page_ref["quadrant"] not in QUADRANT_ORDER:
+                # 18/45 prints the page in the place of the quadrant; an unprinted one is None or "".
+                page_ref = {**page_ref, "quadrant": None}
             if page_ref:
                 pages.append(page_ref)
             unit = {
