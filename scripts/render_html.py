@@ -9,7 +9,7 @@ import re
 from collections import Counter
 from datetime import date
 from pathlib import Path
-from typing import Any, Callable, Iterable, NamedTuple
+from typing import Any, Callable, Iterable, Mapping, NamedTuple
 from urllib.parse import urlparse
 
 import derive
@@ -2457,6 +2457,16 @@ def _document_key(doc: dict[str, Any]) -> tuple[str, str] | None:
     return (issuer, number) if number else None
 
 
+def _top_references(item: Mapping[str, Any]) -> list[tuple[dict[str, Any], str]]:
+    return ([(doc, "bundestag-xml") for doc in derive.xml_drucksachen(item)]
+            + [(doc, "bundestag-dip") for doc in (item.get("api") or {}).get("linked_drucksachen") or []])
+
+
+def top_document_sources(item: Mapping[str, Any]) -> set[str]:
+    """The sources that name at least one of ``top_documents``."""
+    return {source for doc, source in _top_references(item) if _document_key(doc) is not None}
+
+
 def top_documents(item: dict[str, Any]) -> list[tuple[tuple[str, str], str, str | None]]:
     """The Drucksachen the TOP's "Drucksachen" section lists, one per document,
     as (key, label, href or None): the XML references (``derive.xml_drucksachen``),
@@ -2466,9 +2476,7 @@ def top_documents(item: dict[str, Any]) -> list[tuple[tuple[str, str], str, str 
     and many WP 20 protocols print their Drucksachen without a link; such a
     number takes the link DIP gives the same paper under the TOP, else it has none."""
     documents: dict[tuple[str, str], tuple[str, str | None]] = {}
-    sources = [(doc, "bundestag-xml") for doc in derive.xml_drucksachen(item)]
-    sources += [(doc, "bundestag-dip") for doc in (item.get("api") or {}).get("linked_drucksachen") or []]
-    for doc, source in sources:
+    for doc, source in _top_references(item):
         key = _document_key(doc)
         if key is None:
             continue

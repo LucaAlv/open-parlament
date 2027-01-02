@@ -19,7 +19,7 @@ from features.votes import SittingVotes, VotePanelContext
 from render_html import (
     contribution_counts, distinct_document_count, format_count, format_date, format_int, item_stats,
     listed_label_and_title, mp_page_href, percent, resumed_items_joined, report_cut, safe_href, source_url,
-    speech_anchor, split_heading, top_documents, vote_key,
+    speech_anchor, split_heading, top_document_sources, top_documents, vote_key,
 )
 from stable_ids import (
     AgendaKey, agenda_keys, contribution_occurrence_id, key_text, printed_in, source_index,
@@ -305,11 +305,11 @@ class Beitraege:
             anchor=self.key(c))
 
     def ansprache(self, c: dict[str, Any]) -> Html:
-        place, person = printed_page(c.get("source_page")), self.person(c)
+        place = printed_page(c.get("source_page"))
         kind = speech_kinds.label_start(speech_kinds.KIND_LABELS[c["kind"]][0])
         return speech(
             self.key(c), self.name(c), [kind, f"S. {place}" if place else ""], c.get("paragraphs") or [], origin=printed_at(self.protocol, c.get("source_page")),
-            fraktion=None, kind=kind, role=ansprache_role(c), after=_PROFILE.render(target=person) if person else None)
+            fraktion=None, kind=kind, role=ansprache_role(c), after=_profiles(self.person(c), c.get("speaker")))
 
     def answer(self, c: dict[str, Any]) -> Contribution:
         """A Kurzintervention or Erwiderung at the end of the Rede it follows."""
@@ -327,6 +327,13 @@ _APART = Template("link", "<span>{link}</span>")
 
 def _apart(links: Iterable[Html]) -> Html:
     return join((_APART.render(link=link) for link in links), " ")
+
+
+def _profiles(person: Url | None, speaker: dict[str, Any] | None) -> Html | None:
+    """Below a slip: the speaker's page here, and on abgeordnetenwatch.de."""
+    other = speaker_profile(speaker)
+    links = ([_PROFILE.render(target=person)] if person else []) + ([_OTHER_PROFILE.render(target=href(other["url"]))] if other else [])
+    return _apart(links) if links else None
 
 
 def contribution_rows(beitraege: Beitraege, listed: list[dict[str, Any]]) -> Html:
@@ -628,10 +635,6 @@ def spoken_units(where: Places, stats: dict[str, Any], beitraege: Beitraege) -> 
         rede_id, speaker, party = key_text(unit.get("rede_id")), unit.get("speaker") or {}, stats["parties"][position]
         place, asked = printed_page(unit.get("source_page")), where.asked.get(rede_id, ())
         person = mp_page_href(speaker, beitraege.mp_lookup, "../abgeordnete/")
-        other = speaker_profile(speaker)
-        profiles = [_PROFILE.render(target=href(person))] if person else []
-        if other:
-            profiles.append(_OTHER_PROFILE.render(target=href(other["url"])))
         before = [_NOTE.render(text="Zwischenfragen in dieser Rede: " + join((
             _LINK.render(target=href(f"#{beitraege.key(c)}"), text=beitraege.name(c)) for c in asked), ", "))] if asked else []
         if not unit.get("paragraphs"):
@@ -640,7 +643,7 @@ def spoken_units(where: Places, stats: dict[str, Any], beitraege: Beitraege) -> 
             speech_anchor(beitraege.item, unit, position), derive.speaker_display_name(speaker) or "Nicht zugeordnet",
             [office_or(speaker, party), f"S. {place}" if place else "", has_parts(unit, where)], unit.get("paragraphs") or [],
             origin=printed_at(beitraege.protocol, unit.get("source_page")), fraktion=party, before=join(before),
-            contributions=map(beitraege.answer, where.after.get(rede_id, ())), after=_apart(profiles)))
+            contributions=map(beitraege.answer, where.after.get(rede_id, ())), after=_profiles(href(person) if person else None, speaker)))
     return _SPOKEN.render(units=join(units)) if units else join(())
 
 
@@ -780,7 +783,7 @@ def _item(
         _TO_RANKING.render(target=href(f"#{_RANKING_ID}")) if sitting.speeches else join(()),
         slip(Part(_wording_source(item, protocol), parts_as_printed(parts))) if parts else join(()),
         tag_list("Politikfelder", labels) if labels else join(()),
-        _documents(documents),
+        _documents(documents, top_document_sources(item)),
         top_contributions(item), top_withheld(item, protocol), withheld_contributions(item, protocol), contribution_rows(beitraege, where.listed),
         _shares(item, sitting, stats),
         join(tally(name, counts[name], "Rede", "Reden") for name in derive.in_seat_order(counts, sitting.stored.seat_order)),
@@ -801,11 +804,12 @@ def _wording_source(item: Mapping[str, Any], protocol: Mapping[str, Any]) -> Ref
     return printed_at(protocol, None)._replace(target=pdf_page_href(protocol, start.get("page")))
 
 
-def _documents(documents: list[tuple[tuple[str, str], str, str | None]]) -> Html:
+def _documents(documents: list[tuple[tuple[str, str], str, str | None]], sources: Iterable[str]) -> Html:
     if not documents:
         return join(())
+    names = {"bundestag-xml": "aus dem Protokoll", "bundestag-dip": "aus DIP"}
     return (_HEADING.render(text="Drucksachen") + papers((label, href(target) if target else None) for _, label, target in documents)
-            + _NOTE.render(text="Zusammengestellt aus dem Protokoll und aus DIP."))
+            + _NOTE.render(text=f"Zusammengestellt {' und '.join(name for source, name in names.items() if source in sources)}."))
 
 
 def _shares(item: Mapping[str, Any], sitting: _Sitting, stats: Mapping[str, Any]) -> Html:

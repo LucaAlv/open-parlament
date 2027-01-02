@@ -18,8 +18,9 @@ from _page import Page
 from stable_ids import agenda_keys, contribution_occurrence_id
 
 
-def dossier(sitting: dict[str, Any] | None = None, *, seats: dict[tuple[str, int], int] | None = None, **options: Any) -> Page:
-    """The page as a build writes it. ``seats``: (Zusammenschluss, Wahlperiode) -> seats in the MdB-Stammdaten."""
+def dossier(sitting: dict[str, Any] | None = None, *, seats: dict[tuple[str, int], int] | None = None, profile: tuple[str, str] | None = None, **options: Any) -> Page:
+    """The page as a build writes it. ``seats``: (Zusammenschluss, Wahlperiode) -> seats in the MdB-Stammdaten.
+    ``profile``: the id of a Beitrag in the Protokoll and its speaker's page on abgeordnetenwatch.de."""
     with tempfile.TemporaryDirectory() as tmp:
         path = store_fixture.build_site_store(Path(tmp) / "site", store_fixture.persistable([{"report": sitting or fixture.sitting()}]))
         with contextlib.closing(persist_store.connect(path)) as conn, conn:
@@ -27,6 +28,10 @@ def dossier(sitting: dict[str, Any] | None = None, *, seats: dict[tuple[str, int
                 conn.execute("INSERT OR IGNORE INTO parties VALUES (?, ?, '2025-01-01', '2025-01-01')", (f"test-{name}", name))
                 conn.execute("INSERT INTO party_seats (party_id, wahlperiode, valid_from, seats) SELECT id, ?, '2025-03-25', ? FROM parties WHERE name = ?",
                              (wahlperiode, count, name))
+            if profile:
+                person, = conn.execute("SELECT id FROM mps LIMIT 1").fetchone()
+                conn.execute("UPDATE mps SET profile_url = ? WHERE id = ?", (profile[1], person))
+                conn.execute("UPDATE contributions SET mp_id = ? WHERE rede_id = ?", (person, profile[0]))
         [stored] = build_site.StoredDossiers(path).values()
     # Two elements side by side are two words here, however the page lays them out.
     return Page(str(build_site.dossier_page.page(stored, **options)).replace("><", "> <"))
@@ -234,6 +239,13 @@ class DossierPlacesTests(unittest.TestCase):
         for unit, person in people.items():
             [element] = page.select(f'[id="{unit}"]')
             self.assertIn(f"../abgeordnete/{person}.html", element.links())
+
+    # Value: protects=an Ansprache keeps the way to its speaker's page on abgeordnetenwatch.de, as a Rede has it; fails_when=only the
+    #   profile here stands below it; why_new=Codex on the restyle: the move below the slip dropped it; seam=dossier.page
+    def test_an_ansprache_leads_to_the_profile_on_abgeordnetenwatch(self) -> None:
+        there = "https://www.abgeordnetenwatch.de/profile/gast-redner"
+        [card] = dossier(profile=("ID6", there)).select(f'details[id="{self.beitrag("ID6")}"]')
+        self.assertIn(there, card.links())
 
     # Value: protects=a reader learns once per item why Zwischenfragen stand before the Reden; fails_when=it stands at an item without one,
     #   or calls a Kurzintervention part of a Rede; seam=dossier.page

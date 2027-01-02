@@ -145,6 +145,11 @@ class RefileRuleTests(unittest.TestCase):
         the_vote = vote(member("Pasemann, Frank", "AfD"), fractions=[fraction("AfD", no=1), fraction("SPD", yes=5)], day="2020-12-01")
         self.assertEqual(len(filed(the_vote, rows)), 1)
         self.assertEqual([(r["name"], r["total"]) for r in derive.filed_fractions(the_vote)], [("SPD", 5), ("fraktionslos", 1)])
+        # The page has no fraktionslos row, so no counts "stand there", not even zeros.
+        rendered = Page(vote_summary({"index": 1, "votes": [the_vote]}, "complete"))
+        said = {group.select(".frak")[0].text(): group.text() for group in rendered.select("li.vote-group")}
+        self.assertIn("Nach den MdB-Stammdaten gezählt: Pasemann, Frank (dort AfD). Die Bundestag-Seite führt niemanden unter „fraktionslos“.", said["fraktionslos"])
+        self.assertIn("Auf der Bundestag-Seite stehen 0 Ja, 1 Nein,", said["AfD"])
 
     # Value: protects=the 111 rows of 2024-02-02: the Gruppen start that day, the day alone cannot say whether the
     #   vote came first, so the page stands (C1 cause change_on_vote_day); fails_when=a change on the vote's day
