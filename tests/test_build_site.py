@@ -1503,13 +1503,8 @@ class CurrentPulseOrderTests(unittest.TestCase):
 
     def test_manifest_preserves_cached_acquisition_times_and_fails_empty_requested_roster(self) -> None:
         previous_time = "2026-08-01T10:00:00Z"
-        previous = {
-            "domains": {
-                "catalog": {"acquired_at": previous_time},
-                "dossiers": {"acquired_at": previous_time},
-                "roster": {"acquired_at": previous_time},
-            }
-        }
+        fetched = "2026-08-01T09:55:00Z"
+        previous = {"domains": {name: {"acquired_at": previous_time} for name in ("catalog", "dossiers", "roster")}}
         with tempfile.TemporaryDirectory() as tmp:
             cached = build_site.build_publication_manifest(
                 listed=("21/84",),
@@ -1524,8 +1519,10 @@ class CurrentPulseOrderTests(unittest.TestCase):
                 acquisition_attempted=False,
                 development_output=False,
                 previous_manifest=previous,
+                catalog_fetched_at=fetched,
             )
-            self.assertEqual(cached["domains"]["catalog"]["acquired_at"], previous_time)
+            # The store knows when DIP's list was fetched; only the roster's time is nowhere else.
+            self.assertEqual(cached["domains"]["catalog"]["acquired_at"], fetched)
             self.assertEqual(cached["domains"]["roster"]["acquired_at"], previous_time)
 
             failed = build_site.build_publication_manifest(
@@ -1788,7 +1785,7 @@ class OverviewPageTests(unittest.TestCase):
 
     # Value: protects=the published page lists the exclusions the store holds, and nothing when it holds none; fails_when=render_site stops handing the record to the page; why_new=sitzungen.page alone cannot show the wiring; seam=none
     # Extended by /gstack-ship test coverage audit.
-    # Value: protects=a row says how many warnings its own report carries; fails_when=render_site stops handing them over or keys them by number, not by DIP's id; why_new=the page test hands them over itself; seam=none; no_claim=which warnings the parser raises (hand-written report)
+    # Value: protects=a row says how many warnings the store holds for its Sitzung, whatever the cached reports say; fails_when=render_site counts them in the reports again, stops handing them over or keys them by number, not by DIP's id; why_new=the page test hands them over itself; seam=none; no_claim=which warnings the parser raises (hand-written report)
     def test_render_site_lists_the_exclusions_of_the_store(self) -> None:
         protocol = CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12")
         for record, expected in (([self._exclusion("18/20")], ["13.03.2014 Sitzung 18/20 Fehler der Quelle, der die ganze Sitzung betrifft Grund zu 18/20."]), (None, None)):
@@ -1798,6 +1795,7 @@ class OverviewPageTests(unittest.TestCase):
                 entries[0]["report"]["warnings"] = ["eins", "zwei"]
                 _site_store_fixture.build_site_store(
                     output_dir, _site_store_fixture.persistable(entries), exclusions=build_site.exclusion_rows(record or ()))
+                entries[0]["report"]["warnings"] = ["a report read back later"]
                 build_site.render_site(
                     output_dir=output_dir,
                     database_path=output_dir / "data" / "open-parlament.sqlite",

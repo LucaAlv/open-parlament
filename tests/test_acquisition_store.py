@@ -242,18 +242,22 @@ class ManifestStateTests(unittest.TestCase):
                 domain = build.domain_acquisition("votes", "bundestag-roll-call", self.rows(*rows), records)
                 self.assertEqual((domain.acquisition_state.value, domain.failure_reasons, domain.records), (state, reasons, records))
 
-    # Value: protects=the manifest counts the votes a run took from the cache and the pages it could not read; fails_when=reused and rejected are always 0; why_new=the states come from the store, which holds no counts; seam=build_publication_manifest
-    def test_the_manifest_keeps_the_counts_of_the_reports(self) -> None:
-        reports = [report("21/1", "1"), report("21/2", "2")]
-        reports[0]["acquisition"]["votes"] = {**VOTES, "records": 3, "reused": 3}
-        reports[1]["acquisition"]["votes"] = {"acquisition_state": "partial", "attempted_at": STAMP, "records": 1, "rejected": 2}
-        with tempfile.TemporaryDirectory() as tmp:
-            votes = build.build_publication_manifest(
+    # Value: protects=votes and profiles are described from the store alone, so a cached report changes nothing in the manifest or on the Quellen page; fails_when=a count or state is read from the reports again; why_new=A4 slice 10; seam=build_publication_manifest
+    def test_the_manifest_takes_votes_and_profiles_from_the_store(self) -> None:
+        plain, other = ([report("21/1", "1"), report("21/2", "2")] for _ in range(2))
+        other[0]["acquisition"]["votes"] = {**VOTES, "records": 3, "reused": 3}
+        other[1]["acquisition"]["profiles"] = {"acquisition_state": "partial", "attempted_at": STAMP, "records": 1, "rejected": 2}
+
+        def domains(reports: list[dict]) -> tuple[dict, dict]:
+            manifest = build.build_publication_manifest(
                 listed=("21/2", "21/1"), dossiers=("21/2", "21/1"), entries=[{"report": one} for one in reports],
                 abg_mps=[], bill_count=0, acquired={"votes": self.rows(("complete", None), ("partial", "partial_fetch"))}, vote_count=4,
                 enrichments=EnrichmentSelection(frozenset()), summary_mode="off", acquisition_attempted=False, development_output=False,
-            )["domains"]["votes"]
-        self.assertEqual((votes["records"], votes["reused"], votes["rejected"]), (4, 3, 2))
+            )
+            return manifest["domains"]["votes"], manifest["domains"]["profiles"]
+
+        self.assertEqual(domains(other), domains(plain))
+        self.assertEqual((domains(other)[0]["records"], domains(other)[0]["presentation_state"]), (4, "partial"))
 
     def readiness(self, *, person: str = "is_mdb = 1", **components: list[site_store.Acquired]) -> dict[str, str]:
         """``site_store.readiness`` of a store with one person and these fetches, a sitting each."""

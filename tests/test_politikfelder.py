@@ -1882,7 +1882,6 @@ class RenderTests(unittest.TestCase):
                     build.render_site(
                         output_dir=output_dir, database_path=store,
                         protocols=[report["protocol"]], entries=[entry], abg_mps=[], mp_lookup={}, today=date(2026, 9, 15),
-                        vorgang_cache=cache if rendered else None,
                     )
                 feed = json.loads((output_dir / "feeds" / "week-radar.json").read_text(encoding="utf-8"))
                 self.assertEqual([row["speech_count"] for row in feed["weeks"][0]["rows"]], [1, 1])

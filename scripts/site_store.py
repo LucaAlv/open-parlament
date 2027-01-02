@@ -88,6 +88,12 @@ def agenda_places(conn: sqlite3.Connection) -> dict[str, tuple[str, int]]:
         "SELECT ai.id, p.document_number, ai.item_index FROM agenda_items ai JOIN protocols p ON p.id = ai.protocol_id")}
 
 
+def warning_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    """Protocol id -> its notes on the reading of the protocol (``protocol_warnings``);
+    a Sitzung without one is left out."""
+    return dict(conn.execute("SELECT protocol_id, COUNT(*) FROM protocol_warnings GROUP BY protocol_id"))
+
+
 _LISTED_PROTOCOLS = (
     "SELECT document_number, date FROM sittings UNION ALL SELECT document_number, date FROM protocols "
     "WHERE document_number NOT IN (SELECT document_number FROM sittings WHERE document_number IS NOT NULL)")

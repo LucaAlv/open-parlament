@@ -4842,7 +4842,7 @@ _FAILURE_OF_GAP = {reason.value: code for code, reason in publication.VOTE_FAILU
 
 
 def domain_acquisition(
-    domain: str, source: str, rows: Sequence[site_store.Acquired], records: int, *, reused: int = 0, rejected: int = 0
+    domain: str, source: str, rows: Sequence[site_store.Acquired], records: int
 ) -> publication.DomainFacts:
     """One component over every sitting. ``failure_reasons`` names what a fetch
     fell short of, not what is missing from one that ended well."""
@@ -4859,8 +4859,6 @@ def domain_acquisition(
         acquisition_state=state,
         source=source,
         records=records,
-        reused=reused,
-        rejected=rejected,
         failure_reasons=reasons or (("source_unavailable",) if state is publication.AcquisitionState.FAILED else ()),
         acquired_at=acquired_at,
         attempted_at=attempted_at,
@@ -4883,6 +4881,7 @@ def build_publication_manifest(
     development_output: bool,
     excluded: Collection[str] = (),
     failures: Mapping[str, Sequence[str]] = {},
+    catalog_fetched_at: str | None = None,
     previous_manifest: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Aggregate validated schema-v2 facts after acquisition has finished.
@@ -4891,8 +4890,8 @@ def build_publication_manifest(
     the Plenarprotokolle DIP lists, those with a Dossier and those kept out whole.
     ``failures`` holds why this run fetched no Dossier for one: only the run that
     tried knows it, no store and no cached catalog records it.
-    ``entries`` give what the store has no count of (``counted``) and the
-    summaries, which no store holds (A4, D8)."""
+    ``entries`` give the summaries alone, which no store holds (A4, D8), and
+    ``previous_manifest`` when the roster was fetched, which no table records."""
     now = _publication_timestamp()
     selected = set(enrichments.ids if enrichments is not None else ())
     reports = [entry.get("report") or {} for entry in entries]
@@ -4925,12 +4924,6 @@ def build_publication_manifest(
         )
         >= 3
     ))
-
-    def counted(domain: str) -> dict[str, int]:
-        """The records taken from the cache and those rejected; the store has no
-        count of them, so they come from the reports."""
-        facts_of = [(report.get("acquisition") or {}).get(domain) or {} for report in reports]
-        return {key: sum(int(one.get(key, 0)) for one in facts_of) for key in ("reused", "rejected")}
 
     def summaries_domain() -> publication.DomainFacts:
         """Read from the reports, because no store holds the KI-Zusammenfassungen (A4, D8)."""
@@ -4993,7 +4986,7 @@ def build_publication_manifest(
             records=len(listed),
             reused=len(listed) if listed and not acquisition_attempted else 0,
             failure_reasons=catalog_reasons,
-            acquired_at=(now if acquisition_attempted and listed else previous_time("catalog", "acquired_at")),
+            acquired_at=catalog_fetched_at,
             attempted_at=now if acquisition_attempted else None,
             attempted=acquisition_attempted,
         ),
@@ -5003,14 +4996,14 @@ def build_publication_manifest(
             source="bundestag-xml",
             records=len(dossiers),
             reused=len(dossiers) if not acquisition_attempted else 0,
-            acquired_at=(now if acquisition_attempted and dossiers else previous_time("dossiers", "acquired_at")),
+            acquired_at=catalog_fetched_at if dossiers else None,  # the same run asks for both
             attempted_at=now if acquisition_attempted and dossiers else None,
             attempted=acquisition_attempted and bool(dossiers),
             items=tuple(dossier_items),
         ),
-        domain_acquisition("votes", "bundestag-roll-call", acquired.get("votes", ()), vote_count, **counted("votes")),
+        domain_acquisition("votes", "bundestag-roll-call", acquired.get("votes", ()), vote_count),
         domain_acquisition("profiles", "abgeordnetenwatch", acquired.get("profiles", ()),
-                           sum(1 for mp in abg_mps if mp.get("aw_politician_id")), **counted("profiles")),
+                           sum(1 for mp in abg_mps if mp.get("aw_politician_id"))),
         (
             publication.DomainFacts(
                 domain="roster",
@@ -5109,6 +5102,10 @@ class SittingRows:
     seat_order: tuple[str, ...] = ()
     #: agenda_items.id -> Sitzung and place in it (``site_store.agenda_places``).
     agenda_places: Mapping[str, tuple[str, int]] = field(default_factory=dict)
+    #: Protocol id -> its notes on the reading of the protocol, counted.
+    warnings: Mapping[str, int] = field(default_factory=dict)
+    #: When DIP's list was fetched, None for a store without the whole of it.
+    catalog_fetched_at: str | None = None
 
     @property
     def vote_count(self) -> int:
@@ -5130,7 +5127,8 @@ def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
         return SittingRows(
             sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.listed_numbers(conn)), tuple(site_store.coverage_exclusions(conn)),
             build_sitting_coverage(sittings, catalog, today), site_store.by_component(site_store.acquisitions(conn)),
-            votes_feature.sitting_vote_counts(conn), tuple(site_store.seat_order(conn)), site_store.agenda_places(conn))
+            votes_feature.sitting_vote_counts(conn), tuple(site_store.seat_order(conn)), site_store.agenda_places(conn),
+            site_store.warning_counts(conn), None if catalog is None else catalog.fetched_at)
 
 
 class StoredDossiers(Mapping[str, dossier_page.Stored]):
@@ -5227,7 +5225,6 @@ def render_site(
     data_base_url: str | None = None,
     data_export_error: str | None = None,
     bill_slugs: set[str] | None = None,
-    vorgang_cache: dict[str, Any] | None = None,
     operator: dict[str, str] | None = None,
     stamp: StoreStamp | None = None,
 ) -> Path:
@@ -5235,15 +5232,9 @@ def render_site(
     # Keep the argument for one release so external callers do not break, but
     # never let a reduced enrichment selection remove visitor-facing pages.
     features = publication_selection()
-    # The pages still built from the reports need them newest sitting first. The
-    # offline render does not do that on its own: it walks cached dossiers in glob
-    # order, where the slug 20-100 sorts ahead of 21-84 and a 2023 sitting wins the
-    # pulse. ``protocols`` only says why a Dossier could not be fetched; its order
-    # decides nothing, since the lists of Sitzungen come from the store.
-    entries = sorted(entries, key=entry_sort_key, reverse=True)
-    # The pages say what an item is about as the store does; the caller's entries stay the evidence.
-    entries = [{**entry, "report": vote_links.debated_report(entry["report"])} if entry.get("report") else entry for entry in entries]
-    protocols = sorted(protocols, key=protocol_sort_key, reverse=True)
+    # Every page reads the store. ``entries`` give the KI-Zusammenfassungen, which it
+    # does not hold (A4, D8), and the Dossiers this build wrote; ``protocols`` say why
+    # a Dossier could not be fetched. The order of neither decides anything.
     today = resolve_today(today)
 
     # The Dossiers link them too, so main() has written them before the first one. Again
@@ -5286,15 +5277,11 @@ def render_site(
     }
     component_context = {
         "selection": features,
-        "entries": entries,
         "abg_mps": abg_mps,
         "mp_lookup": mp_lookup,
         "read_bills": read_bills,
         "write_abgeordnete_pages": write_abgeordnete_pages,
         "database_path": database_path,
-        "document_numbers": document_numbers,
-        "bill_slugs": bill_slugs or set(),
-        "vorgang_cache": vorgang_cache,
         "coverage": rows.coverage,
         "newest_sitting": rows.newest,
     }
@@ -5318,6 +5305,7 @@ def render_site(
         summary_mode=summary_mode,
         acquisition_attempted=acquisition_attempted,
         development_output=include_dev_view,
+        catalog_fetched_at=rows.catalog_fetched_at,
         previous_manifest=previous_manifest,
     )
     component_context["publication_domains"] = publication_manifest["domains"]
@@ -5384,7 +5372,7 @@ def render_site(
             newest=rows.newest,
             coverage=rows.coverage,
             exclusions=rows.exclusions,
-            warnings={str(entry_protocol(entry).get("id")): len(entry["report"].get("warnings") or []) for entry in entries},
+            warnings=rows.warnings,
         ),
         encoding="utf-8",
     )
@@ -6931,7 +6919,6 @@ def _build(held: contextlib.ExitStack) -> int:
             data_base_url=data_base_url,
             data_export_error=data_export_error,
             bill_slugs=bill_slugs,
-            vorgang_cache=vorgang_cache,
             operator=operator,
             stamp=stamp,
         )
@@ -7350,7 +7337,6 @@ def _build(held: contextlib.ExitStack) -> int:
         data_base_url=data_base_url,
         data_export_error=data_export_error,
         bill_slugs=bill_slugs,
-        vorgang_cache=vorgang_cache,
         operator=operator,
         stamp=stamp,
     )
