@@ -2668,6 +2668,16 @@ class WeekTopicRowsTests(unittest.TestCase):
         self.assertEqual(second["identity"]["lead_title"], "Waldgesetz")
         self.assertEqual([n for _, _, n in radar["remaining"]], [1])
 
+    # Value: protects=the chips and the filter of a resumed item name the Politikfelder of all its parts, so 21/4 TOP 2 is found under Gesundheit;
+    #   fails_when=the row keeps those of the first part, or "untagged" although a part has a field; seam=week_topic_rows
+    def test_a_resumed_item_has_the_politikfelder_of_all_its_parts(self) -> None:
+        def row(*tags: list[str]) -> list[str]:
+            parts = [self._part(n, "Tagesordnungspunkt 2", "" if n else "Regierungserklärung", [("SPD", 100)], politikfelder=fields) for n, fields in enumerate(tags)]
+            return self._radar([self._entry("2026-06-12", "21/84", parts)])[0]["rows"][0]["politikfelder"]
+
+        self.assertEqual(row(["untagged"], ["Verkehr", "Digitales"], ["Gesundheit"], ["Verkehr"]), ["Verkehr", "Digitales", "Gesundheit"])
+        self.assertEqual(row(["untagged"], ["untagged"]), ["untagged"])
+
     # Value: protects=the week counts a resumed Tagesordnungspunkt once: in its number, per Vorgangstyp ("jeder Tagesordnungspunkt einmal"),
     #   with the Reden of all its parts; fails_when=2022-W2 says 25 for its 12;
     #   seam=week_stats
