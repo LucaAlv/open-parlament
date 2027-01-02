@@ -174,6 +174,10 @@ class AgendaItemTests(unittest.TestCase):
         for note in (None, whole_day, "Generalaussprache (einschl. Kultur und Medien)"):
             with self.subTest(note):
                 self.assertEqual(self.tags(self.block(note), cache), ([pf.UNTAGGED], "untagged"))
+        # The Vorgang is that of the whole Regierungserklärung, so its Sachgebiet says less than the note.
+        filed = cache_of({"r": vorgang("Wirtschaft")})
+        self.assertEqual(self.tags(self.block("Themenbereich Gesundheit"), filed), (["Gesundheit"], "themenbereich"))
+        self.assertEqual(self.tags(self.block(whole_day), filed), (["Wirtschaft & Finanzen"], "sachgebiet"))
 
     # Value: protects=the next post-election debate is not left untagged in silence; fails_when=a Themenbereich outside the table gives no warning
     def test_a_themenbereich_outside_the_table_is_reported(self) -> None:
