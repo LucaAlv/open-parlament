@@ -43,6 +43,7 @@ from render.pages import quellen
 def _pipeline_args(**overrides) -> SimpleNamespace:
     base = dict(
         data_base_url=None,
+        data_releases=None,
         data_manifest=None,
         force_export=False,
         data_license=None,
@@ -124,7 +125,7 @@ class ResolveDataExportOptionsTests(unittest.TestCase):
     # Value: protects=with no --data-license the export records the short string, read from the blockquote under "## Short string" in LICENSE-DATA.md, and a file without that section stops with a clear error; fails_when=the default stays empty (the Daten page shows only the placeholder), the string is written a second time in code, or a missing section yields "" or a traceback; why_new=step 4 of the Impressum/licence plan; seam=default_license_text; no_claim=the string's legal content
     def test_the_default_licence_string_is_the_short_string_of_license_data(self) -> None:
         text = b.default_license_text()
-        # The mention render_daten_downloads links; the wording around it is the owner's to change.
+        # The mention the Daten page links; the wording around it is the owner's to change.
         self.assertTrue(text.endswith("Details in LICENSE-DATA.md."), text)
         self.assertIn(f"> {text}", (data_manifest.REPO_ROOT / "LICENSE-DATA.md").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
@@ -337,7 +338,7 @@ class MainDataOptionRefusalTests(unittest.TestCase):
     render nothing and before any network or store work."""
 
     ENV_KEYS = (
-        "OPEN_PARLAMENT_DATA_BASE_URL", "OPEN_PARLAMENT_DATA_MANIFEST", "OPEN_PARLAMENT_DATA_LICENSE",
+        "OPEN_PARLAMENT_DATA_BASE_URL", "OPEN_PARLAMENT_DATA_MANIFEST", "OPEN_PARLAMENT_DATA_RELEASES", "OPEN_PARLAMENT_DATA_LICENSE",
         "OPEN_PARLAMENT_DATA_ISSUES_URL", "OPEN_PARLAMENT_OPERATOR_FILE",
     )
 
@@ -376,6 +377,8 @@ class MainDataOptionRefusalTests(unittest.TestCase):
             (("--data-base-url", "https://example.org/data-2026.11.01/"), {}, "a local export"),
             ((), {"OPEN_PARLAMENT_DATA_BASE_URL": "https://example.org/data-2026.11.01/"}, "a local export"),
             (("--data-tag", "2026.11.01", "--data-base-url", "https://example.org/data-2026.11.02/"), {}, "data-2026.11.01/"),
+            # The Daten page could not say which release is stable, nor what changed.
+            (("--data-tag", "2026.11.01", "--data-base-url", "https://example.org/data-2026.11.01/"), {}, "needs --data-releases"),
             # Every link would carry the second slash.
             (("--data-tag", "2026.11.01", "--data-base-url", "https://example.org/data-2026.11.01//"), {}, "does not end in data-2026.11.01/"),
         )
@@ -751,6 +754,21 @@ class RunDataPipelineTests(unittest.TestCase):
                 else:
                     *_, resolved = self._run(data_manifest=manifest, data_base_url=base)
                     self.assertEqual(resolved, base + "/")
+
+    # Value: protects=the releases reach the Daten page from the folder the build was given, and a local export never asks for one; fails_when=the option or its variable is not read, or a build without an address needs the folder; why_new=--data-releases is new; seam=read_data_releases
+    def test_the_releases_come_from_the_folder_of_the_option(self) -> None:
+        folder = self.tmp / "published" / "data-2026.11.01"
+        folder.mkdir(parents=True)
+        (folder / "changes.json").write_text(json.dumps(
+            {"version": "2026.11.01", "released": "2026-11-01", "previous_version": None, "summary": "Erste Veröffentlichung.", "corrections": []}), encoding="utf-8")
+        manifest, base = {"tag": "2026.11.01"}, "https://example.org/data-2026.11.01/"
+        with mock.patch.object(b.published_releases, "stable_tags", return_value=[]):
+            (item,) = b.read_data_releases(_pipeline_args(data_releases=str(folder.parent)), manifest, base)
+            self.assertEqual((item.version, item.base_url, item.reviewed), ("2026.11.01", base, None))
+            with mock.patch.dict(os.environ, {"OPEN_PARLAMENT_DATA_RELEASES": str(folder.parent)}):
+                self.assertEqual(len(b.read_data_releases(_pipeline_args(), manifest, base)), 1)
+        self.assertEqual(b.read_data_releases(_pipeline_args(), manifest, None), ())
+        self.assertEqual(b.read_data_releases(_pipeline_args(), None, base), ())
 
     def test_remote_data_manifest_delegates_to_load_remote_manifest(self) -> None:
         remote = json.loads(self._override_manifest(tag="remote").read_text(encoding="utf-8"))

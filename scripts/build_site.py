@@ -127,6 +127,7 @@ import sqlite_open
 import stammdaten
 import stored_report
 import publication_state as publication
+import published_releases
 import facts
 import politikfelder
 import antrag_text
@@ -5254,6 +5255,7 @@ def render_site(
     week: tuple[int, int] | None = None,
     manifest: dict[str, Any] | None = None,
     data_base_url: str | None = None,
+    data_releases: Sequence[published_releases.PublishedRelease] = (),
     data_export_error: str | None = None,
     bill_slugs: set[str] | None = None,
     vorgang_cache: dict[str, Any] | None = None,
@@ -5438,19 +5440,14 @@ def render_site(
     )
     if manifest is not None:
         database_page_path.write_text(
-            daten.render_database_page(
-                manifest,
-                data_base_url=data_base_url,
-                mp_lookup=mp_lookup,
-                document_numbers=document_numbers,
-                bill_slugs=bill_slugs or set(),
-                features=features,
+            daten.page(
+                manifest, releases=data_releases, mp_lookup=mp_lookup, document_numbers=document_numbers, bill_slugs=bill_slugs or set(),
             ),
             encoding="utf-8",
         )
     else:
         database_page_path.write_text(
-            daten.render_database_unavailable_page(features, export_failed=data_export_error is not None),
+            daten.unavailable_page(export_failed=data_export_error is not None),
             encoding="utf-8",
         )
     (output_dir / "impressum.html").write_text(impressum.page(operator), encoding="utf-8")
@@ -6104,6 +6101,16 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--data-releases",
+        default=None,
+        metavar="DIR",
+        help=(
+            "Folder with one data-<version>/ per published release, holding its changes.json, and for the newest stable one "
+            "its datenstand.json (or $OPEN_PARLAMENT_DATA_RELEASES). Needed with --data-base-url: the Daten page lists the "
+            "releases from it. README.md, section 7, has the command that fills it."
+        ),
+    )
+    parser.add_argument(
         "--data-manifest",
         default=None,
         help=(
@@ -6395,6 +6402,28 @@ def validate_data_export_options(args: argparse.Namespace) -> None:
         data_base_url = resolve_data_base_url(base_url_raw)
         if not manifest_raw:  # run_data_pipeline asks once the manifest is read
             require_release_address(data_base_url, tag)
+        resolve_data_releases(args)
+
+
+def resolve_data_releases(args: argparse.Namespace) -> Path:
+    folder = getattr(args, "data_releases", None) or os.environ.get("OPEN_PARLAMENT_DATA_RELEASES")
+    if not folder:
+        raise ValueError(
+            "--data-base-url needs --data-releases (or $OPEN_PARLAMENT_DATA_RELEASES), the folder with the changes.json of every release: "
+            "without it the Daten page cannot say what changed or whether a stable release exists (README.md, section 7)"
+        )
+    return Path(folder)
+
+
+# The Daten page of a release names every release and the stable one, which the
+# manifest of one release does not know. A local export has none to name.
+def read_data_releases(
+    args: argparse.Namespace, manifest: dict[str, Any] | None, data_base_url: str | None
+) -> tuple[published_releases.PublishedRelease, ...]:
+    if manifest is None or data_base_url is None:
+        return ()
+    return published_releases.read(
+        resolve_data_releases(args), manifest=manifest, base_url=data_base_url, stable_tags=published_releases.stable_tags())
 
 
 # The cited build revision of this checkout (scripts/build_revision.py): a
@@ -6968,6 +6997,7 @@ def _build(held: contextlib.ExitStack) -> int:
             week=pulse_week,
             manifest=manifest,
             data_base_url=data_base_url,
+            data_releases=read_data_releases(args, manifest, data_base_url),
             data_export_error=data_export_error,
             bill_slugs=bill_slugs,
             vorgang_cache=vorgang_cache,
@@ -7387,6 +7417,7 @@ def _build(held: contextlib.ExitStack) -> int:
         week=pulse_week,
         manifest=manifest,
         data_base_url=data_base_url,
+        data_releases=read_data_releases(args, manifest, data_base_url),
         data_export_error=data_export_error,
         bill_slugs=bill_slugs,
         vorgang_cache=vorgang_cache,

@@ -338,7 +338,7 @@ class DryRunTests(ReleaseTestCase):
         self.assertIn(f"version: {VERSION}", stdout)
         self.assertIn(f"tag: data-{VERSION}", stdout)
         self.assertIn(f"export format: {self.manifest['export_format']}", stdout)
-        site = next(line for line in stdout.splitlines() if line.startswith("once published, build the site with: "))
+        site = next(line for line in stdout.splitlines() if line.startswith("then build the site with: "))
         self.assertEqual(shlex.split(site.split(": ", 1)[1]), [
             sys.executable, "scripts/build_site.py", "--offline", "--output-dir", str(self.work / "a site"),
             "--data-manifest", str(release / "datenstand.json"),
@@ -378,7 +378,7 @@ class DryRunTests(ReleaseTestCase):
     def test_the_step_names_the_pending_refusals(self) -> None:
         coverage = self.manifest["coverage"]
         self.edit_manifest(coverage={**coverage, "excluded": [
-            *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
+            *coverage["excluded"], {"document_number": "18/62", "date": None, "reason": "awaiting_rule", "reason_detail": "x"}]})
         code, stdout, stderr = self.run_script("--initial")
         self.assertEqual(code, 0, stderr)
         self.assertIn("--publish would refuse: 1 exclusions still await", stdout)
@@ -392,7 +392,7 @@ class DryRunTests(ReleaseTestCase):
     def test_after_a_settled_refusal_the_kept_directory_must_go(self) -> None:
         coverage = self.manifest["coverage"]
         self.edit_manifest(coverage={**coverage, "excluded": [
-            *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
+            *coverage["excluded"], {"document_number": "18/62", "date": None, "reason": "awaiting_rule", "reason_detail": "x"}]})
         _, stdout, _ = self.run_script("--initial")
         self.assertIn("with the export unchanged; otherwise remove the release directory first", step_to_publish(stdout)[0])
         self.edit_manifest(coverage=coverage)
@@ -1291,10 +1291,10 @@ class PublishTests(ReleaseTestCase):
 
     # Value: protects=ADR 0005's bar: --publish refuses while any exclusion still reads awaiting_rule or awaiting_acquisition, the first release included (D6, owner 2026-11-14); fails_when=a release goes out with sittings on their way back; why_new=nothing read coverage.excluded[].reason outside the codebook; seam=main
     def test_publish_refuses_while_an_exclusion_awaits(self) -> None:
-        final = [{"document_number": "18/20", "reason": "source_defect", "reason_detail": "Datei hält Sitzung 21."},
-                 {"document_number": "18/90", "reason": "not_narrowable", "reason_detail": "x"}]
-        waiting = [{"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"},
-                   *({"document_number": f"18/{n}", "reason": "awaiting_acquisition", "reason_detail": "x"} for n in range(100, 113))]
+        final = [{"document_number": "18/20", "date": None, "reason": "source_defect", "reason_detail": "Datei hält Sitzung 21."},
+                 {"document_number": "18/90", "date": None, "reason": "not_narrowable", "reason_detail": "x"}]
+        waiting = [{"document_number": "18/62", "date": None, "reason": "awaiting_rule", "reason_detail": "x"},
+                   *({"document_number": f"18/{n}", "date": None, "reason": "awaiting_acquisition", "reason_detail": "x"} for n in range(100, 113))]
         self.set_exclusions(final + waiting)
         code, _, stderr = self.run_script("--initial", "--publish")
         self.assert_refused(code, stderr, "--publish refused: 14 exclusions still await acquisition or a rule (ADR 0005",
@@ -1365,7 +1365,7 @@ class DownloadTests(ReleaseTestCase):
     #   and link functions; no_claim=the rendered page (test_daten_page)
     def test_the_printed_site_build_finds_every_file_of_the_release(self) -> None:
         release, _, stdout = self.download()
-        line = next(line for line in stdout.splitlines() if line.startswith("once published, build the site with: "))
+        line = next(line for line in stdout.splitlines() if line.startswith("then build the site with: "))
         with mock.patch.object(sys, "argv", shlex.split(line.split(": ", 1)[1])[1:]):
             args = b.parse_args()
         manifest = data_manifest.validate_manifest(json.loads(Path(args.data_manifest).read_text(encoding="utf-8")), args.data_manifest)
@@ -1414,7 +1414,7 @@ class DownloadTests(ReleaseTestCase):
         self.assertLessEqual({self.manifest["files"][0]["name"], f"speeches-{VERSION}.csv.gz", "DATA.md", "LICENSE-DATA.md", "datenstand.json",
                               "CHANGES.md", "changes.json", "SHA256SUMS"}, named)
         self.assertTrue(list(folder.glob(next(name for name in re.findall(r"`([^` ]+)`", guide) if "*" in name))))
-        citation = data_export.export_citation(self.manifest)
+        citation = data_manifest.citation(self.manifest)
         self.assertIn(f"{citation}, https://{REPOSITORY}/releases/tag/data-{VERSION}", guide)
         self.assertIn(f"{citation}.", (folder / "DATA.md").read_text(encoding="utf-8"))
 
@@ -1864,7 +1864,7 @@ class MissingSittingTests(ReleaseTestCase):
         self.assertEqual(code, 0, stderr)
         self.assertIn("--publish would refuse: 1 v1 sitting DIP lists with XML is neither in the export nor on its exclusion record (21/107)", stdout)
         shutil.rmtree(self.out)
-        self.set_exclusions([{"document_number": "21/107", "reason": "source_defect", "reason_detail": "XML leer."}])
+        self.set_exclusions([{"document_number": "21/107", "date": None, "reason": "source_defect", "reason_detail": "XML leer."}])
         code, _, stderr = self.run_script("--initial", "--publish")
         self.assertEqual(code, 0, stderr)
         self.assertEqual(len(self.runner.gh("release", "create")), 1)
@@ -2478,7 +2478,7 @@ class FollowUpReleaseTests(ReleaseTestCase):
                  "the export's x changed after it was checked", True)):
             with self.subTest(f"{label} refuses the dry run as it would --publish, after its notes"), contextlib.ExitStack() as patches:
                 self.edit_manifest(coverage={**coverage, "excluded": [
-                    *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
+                    *coverage["excluded"], {"document_number": "18/62", "date": None, "reason": "awaiting_rule", "reason_detail": "x"}]})
                 patches.enter_context(cause)
                 if keeps:
                     patches.enter_context(mock.patch.object(publish.shutil, "rmtree", keep_rehearsal))
@@ -2593,7 +2593,7 @@ class FollowUpReleaseTests(ReleaseTestCase):
         #   missing-sitting notes, which share _would_refuse
         coverage = json.loads((self.exports_copy / "datenstand.json").read_text(encoding="utf-8"))["coverage"]
         self.edit_manifest(coverage={**coverage, "excluded": [
-            *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
+            *coverage["excluded"], {"document_number": "18/62", "date": None, "reason": "awaiting_rule", "reason_detail": "x"}]})
         code, stdout, stderr = self.run_script(*args)
         self.assertEqual(code, 0, stderr)
         self.assertEqual(list(self.out.iterdir()), [])

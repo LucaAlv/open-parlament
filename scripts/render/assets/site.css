@@ -707,8 +707,14 @@ main > * + .entry { margin-top: var(--s5); }
 
 /* Releases, code and changes (components/releases.py) */
 .releases { display: grid; gap: var(--s6) var(--s7); }
+.lead + :is(.releases, .gap), :is(.releases, .gap) + .prose { margin-top: var(--s5); }
+.text > .prose + :is(.relog, .fold) { margin-top: var(--s4); }
+#abdeckung > .data { max-width: var(--measure); }
+.fold > .code-block, .fold > .note { margin-block: var(--s4); }
+.fold > .note { max-width: var(--measure); }
 @media (min-width: 761px) { .releases { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .release { display: grid; gap: var(--s3); align-content: start; justify-items: start; min-width: 0; }
+.releases > .gap { align-self: start; }
 .rel-kind { font: var(--t-reference); letter-spacing: var(--ls-reference); color: var(--ink-2); }
 .rel-id { font: var(--t-figure); letter-spacing: var(--ls-figure); }
 .rel-text { max-width: var(--measure); }

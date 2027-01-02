@@ -294,7 +294,7 @@ class SittingsStoreTests(unittest.TestCase):
                 codebook = next((self.output / "data" / "exports").rglob("DATA.md")).read_text(encoding="utf-8")
                 self.assertIn(table, codebook)
                 self.assertEqual("führt die Tabelle `sittings`" in codebook, count is not None)
-                self.assertIn(page, daten.render_daten_datenstand(manifest))
+                self.assertIn(page, daten.coverage_facts(manifest))
 
     # Value: protects=a store from before the tables is refused until it is built again; fails_when=initialize() adds them empty and
     #   the site says no sitting was left out; seam=require_current_schema

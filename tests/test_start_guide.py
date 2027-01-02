@@ -15,6 +15,7 @@ import _daten_fixture
 import data_export
 import data_manifest
 from render.pages import daten
+from published_releases import PublishedRelease
 import release_changes
 import start_guide
 import update_store
@@ -128,7 +129,8 @@ class ExportedGuideTests(unittest.TestCase):
     def test_the_release_text_and_the_daten_page_name_the_guides(self) -> None:
         manifest, _ = self.export()
         release = "\n".join(release_changes.file_guide(manifest["files"], "Zitat"))
-        page = daten.render_daten_downloads(manifest, data_base_url="https://dl.example.org/x/")
+        released = PublishedRelease("2026.12.20", "https://dl.example.org/x/", {"released": "2026-12-20", "summary": "Zahlen.", "corrections": []}, manifest, None)
+        page = daten.page(manifest, releases=(released,))
         for name in ("README.de.md", "README.en.md"):
             self.assertIn(f"`{name}`", release)
             self.assertIn(f'href="https://dl.example.org/x/{name}"', page)

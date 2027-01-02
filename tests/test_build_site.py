@@ -876,10 +876,10 @@ class CitationLabelTests(unittest.TestCase):
     def test_recipe_protocol_label_does_not_change_manifest(self) -> None:
         row = {"proceeding_id": "1", "title": "Test", "typ": "Gesetzgebung", "erste_drucksache": "21/84", "reden": 2, "sitzungen": 1}
         manifest = {"generation": "g-0123456789ab",
-                    "recipes": [{"id": "r5-vorgaenge-meiste-reden", "title": "Test", "sql": "SELECT ...", "rows": [row],
+                    "coverage": {"cut_protocols": None}, "recipes": [{"id": "r5-vorgaenge-meiste-reden", "title": "Test", "sql": "SELECT ...", "rows": [row],
                                  "file": "recipe-r5-vorgaenge-meiste-reden-local.csv"}]}
-        markup = daten.render_daten_recipes(manifest, mp_lookup={}, document_numbers={"21/84"}, bill_slugs=set())
-        self.assertIn("<td>BT-PlPr. 21/84</td>", markup)
+        markup = daten.recipes(manifest, mp_lookup={}, document_numbers={"21/84"}, bill_slugs=set())
+        self.assertRegex(markup, r"<td ?>BT-PlPr\. 21/84</td>")
         self.assertEqual(row["erste_drucksache"], "21/84")
         # Title and SQL are this build's, never the manifest's text.
         local = data_recipes.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]
@@ -3816,18 +3816,8 @@ class VotesArchiveTests(unittest.TestCase):
         dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))["tables"]
         self.assertEqual(dictionary["withheld_contributions"]["columns"]["kind"]["license"], "eigene-auswertung")
 
-    # Value: protects=the Daten caption of withheld_units says an erased or withheld unit may be a Beitrag, since a
-    #   withhold or erase entry's reads_as can file a zwischenfrage, own_words or another Beitrag kind there;
-    #   fails_when=the caption calls every erased unit a Rede ("eine auf Verlangen entfernte Rede", "ist die Rede
-    #   gelöscht"); why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open", item 8; seam=none
-    def test_withheld_units_caption_does_not_call_every_erased_unit_a_rede(self) -> None:
-        caption = daten.DATABASE_TABLE_DESCRIPTIONS["withheld_units"]
-        self.assertNotIn("entfernte Rede", caption)
-        self.assertNotIn("ist die Rede gelöscht", caption)
-        self.assertIn("Beitrag", caption)
-
-    # Value: protects=the data dictionary and the withheld_turns caption, which DATA.md prints, do not call every withheld unit a Rede, since a unit read as a Beitrag (would_be beitrag, or a withhold/erase entry's reads_as) holds turns, can be erased and fills the same columns;
-    #   fails_when=a withheld table's meaning or column meaning says "ist die Rede gelöscht", "zurückgehaltenen Rede", "eine gelöschte Rede", "in dem die Rede steht" or the caption says "entfernten Rede"; why_new=TODOS.md "The data dictionary still calls every withheld unit a Rede"; seam=none
+    # Value: protects=the data dictionary, which DATA.md prints, does not call every withheld unit a Rede, since a unit read as a Beitrag (would_be beitrag, or a withhold/erase entry's reads_as) holds turns, can be erased and fills the same columns;
+    #   fails_when=a withheld table's meaning or column meaning says "ist die Rede gelöscht", "zurückgehaltenen Rede", "eine gelöschte Rede", "in dem die Rede steht" or "entfernten Rede"; why_new=TODOS.md "The data dictionary still calls every withheld unit a Rede"; seam=none
     def test_withheld_dictionary_texts_do_not_call_every_unit_a_rede(self) -> None:
         dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))["tables"]
         false_phrases = (
@@ -3840,8 +3830,6 @@ class VotesArchiveTests(unittest.TestCase):
             for text in texts:
                 for phrase in false_phrases:
                     self.assertNotIn(phrase, text, f"{table}: {text[:60]}")
-        self.assertNotIn("entfernten Rede", daten.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
-        self.assertNotIn("zurückgehaltenen Rede", daten.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
         self.assertNotIn("zurückgehaltene Rede", dictionary["contributions"]["columns"]["parent_rede_id"]["meaning"])
 
     # Value: protects=the Daten dictionary labels B4's vote context by origin: the vote→Vorgang selection and its state are derived, the sanitised abstract stays DIP text; fails_when=vote_proceedings or votes.context_state fall to the table defaults (dip, bundestag.de), so a derived selection is captioned as source data; why_new=schema 6 adds them; seam=none
@@ -4294,7 +4282,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
             entry["report"]["protocol"]["id"] = "5799"
             _site_store_fixture.build_site_store(root / "offline", [entry])
             for mode in ("offline", "online"):
-                extra = ["--data-manifest", str(root / "datenstand.json"), "--data-base-url", base, *(["--offline"] if mode == "offline" else [])]
+                extra = ["--data-manifest", str(root / "datenstand.json"), "--data-base-url", base, "--data-releases", str(root), *(["--offline"] if mode == "offline" else [])]
                 with (
                     self.subTest(mode=mode),
                     mock.patch.object(sys, "argv", self._online_argv(root / mode, *extra)),
@@ -4304,6 +4292,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     mock.patch.object(build_site, "rebuild_cached_detail_pages", return_value=[entry]),
                     mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
                     mock.patch.object(build_site, "run_data_pipeline", return_value=({"tag": "2026.11.01"}, None, frozenset(), base)) as pipeline,
+                    mock.patch.object(build_site, "read_data_releases", return_value=("the releases",)),
                     mock.patch.object(build_site, "resolve_commit", return_value="c" * 12),
                     mock.patch.object(build_site, "render_site", return_value=root / mode / "index.html") as render,
                     mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
@@ -4311,6 +4300,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 ):
                     self.assertEqual(build_site.main(), 0, stderr.getvalue())
                     self.assertEqual(render.call_args.kwargs["data_base_url"], base)
+                    self.assertEqual(render.call_args.kwargs["data_releases"], ("the releases",))
                     # The pipeline compares the commit main read first with the one at the export (release item 15 (d)).
                     self.assertEqual(pipeline.call_args.kwargs["args"].start_commit, "c" * 12)
 

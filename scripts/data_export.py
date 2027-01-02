@@ -48,7 +48,6 @@ import stammdaten
 import start_guide
 import terms
 import validate_dip_protocol as dip
-from render.common import ATTRIBUTION_NAME
 from sitting_coverage import EXCLUSION_REASONS
 from stable_ids import KEY_VERSION, protocol_wahlperiode
 
@@ -1223,17 +1222,6 @@ def citation_repository_url(citation: str) -> str:
     return match[1]
 
 
-def _export_revision(manifest: dict[str, Any]) -> str:
-    return manifest.get("commit") or "unbekannt"
-
-
-# DATA.md names the latest stored sitting, not the build time: the build time
-# lives in datenstand.json, so equal inputs give equal DATA.md bytes.
-def _latest_sitting(manifest: dict[str, Any]) -> str:
-    dates = [row["date_to"] for row in manifest["coverage"]["wahlperioden"] if row["date_to"]]
-    return max(dates) if dates else "unbekannt"
-
-
 # The operator's licence text on one line, closed by exactly one full stop even
 # when the text already ends in one (the real short string does).
 def _license_line_text(text: str) -> str:
@@ -1259,7 +1247,7 @@ def _codebook_files(manifest: dict[str, Any]) -> list[str]:
     return lines + [
         "", "### Build dieses Exports", "",
         "Erzeugungszeitpunkt: `generated_at` in `datenstand.json`.",
-        f"Build-Revision und Quellenrevision der beigefügten Methoden: `{_export_revision(manifest)}` ({data_manifest.REVISION_SUFFIX_NOTE}).",
+        f"Build-Revision und Quellenrevision der beigefügten Methoden: `{data_manifest.cited_revision(manifest)}` ({data_manifest.REVISION_SUFFIX_NOTE}).",
         f"Exportformat: {manifest['export_format']}; Store-Schema: {manifest['store_schema']}; Schlüsselversion: {manifest['key_version']}.",
         f"Generation: `{manifest['generation']}`; Eingabehash: `{manifest['inputs_hash']}`; Quell-SHA-256: `{manifest['source_sha256']}`; Schema-SHA-256: `{manifest['schema_hash']}`.",
         f"Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): {_license_line_text(manifest['license'])}",
@@ -1505,12 +1493,6 @@ def _codebook_recipes(manifest: dict[str, Any]) -> list[str]:
     return lines
 
 
-def export_citation(manifest: dict[str, Any]) -> str:
-    """How DATA.md, and the text of the release that carries it, cite an export."""
-    return (f"{ATTRIBUTION_NAME}, {data_manifest.export_label(manifest)}, Revision {_export_revision(manifest)}, Generation {manifest['generation']}, "
-            f"letzte gespeicherte Sitzung {_latest_sitting(manifest)}")
-
-
 def _citation_reference(manifest: dict[str, Any], citation: str) -> list[str]:
     """What DATA.md says about an immutable reference. A release export is built
     before its release exists (the release script creates it from this export),
@@ -1531,7 +1513,7 @@ def _codebook_sources_and_citation(manifest: dict[str, Any], license_doc: str, c
             "Für die Weiterverbreitung der namentlichen Abstimmungsdaten und der MdB-Stammdaten liegt keine ausdrückliche Erlaubnis des Bundestages vor (ADR 0003).", "",
             *confidential_requests.SECTION, "",
             "## Diesen Export zitieren", "",
-            f"{export_citation(manifest)}. SQLite-Datei und ihren SHA-256 aus der Dateiliste mit angeben.",
+            f"{data_manifest.citation(manifest)}. SQLite-Datei und ihren SHA-256 aus der Dateiliste mit angeben.",
             *_citation_reference(manifest, citation), ""]
 
 
@@ -1643,8 +1625,8 @@ def _guide_values(manifest: dict[str, Any], language: str) -> dict[str, Any]:
     sqlite_file = manifest["files"][0]
     unpacked = data_manifest.format_size_de(sqlite_file["unpacked_bytes"])
     # The citation holds German words only; in English the same facts read in English.
-    citation = export_citation(manifest) if language == "de" else (
-        f"{ATTRIBUTION_NAME}, {'local export' if manifest['tag'] == 'local' else 'release ' + manifest['tag']}, "
+    citation = data_manifest.citation(manifest) if language == "de" else (
+        f"{data_manifest.ATTRIBUTION_NAME}, {'local export' if manifest['tag'] == 'local' else 'release ' + manifest['tag']}, "
         f"revision {manifest.get('commit') or 'unknown'}, generation {manifest['generation']}, last sitting stored {protocols['to'] or 'unknown'}")
     return {
         "tag": manifest["tag"], "sqlite": sqlite_file["name"], "unpacked_name": sqlite_file["name"].removesuffix(".gz"),
@@ -1714,7 +1696,7 @@ def _codebook_opening(manifest: dict[str, Any], guide: str, body: str) -> str:
     titles = re.findall(r"^## (.+)$", _without_fences(f"{start}\n{body}"), flags=re.MULTILINE)
     return "\n".join([
         "# DATA — Datenwörterbuch dieses Exports", "",
-        f"Export: {data_manifest.export_label(manifest)}; letzte gespeicherte Sitzung: {_latest_sitting(manifest)}. "
+        f"Export: {data_manifest.export_label(manifest)}; letzte gespeicherte Sitzung: {data_manifest.latest_sitting(manifest)}. "
         "Dateiliste, Prüfsummen und Build stehen am Ende unter „Dateien und Verwendung“.", "",
         *(f"- [{title}](#{_heading_anchor(title)})" for title in titles), "", start, ""])
 
