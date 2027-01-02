@@ -16,6 +16,36 @@ Each of these is a decision or a check only the owner can make. The release wait
 - [ ] The processing record and the DPIA assessment are signed (`docs/legal/clinic-2026-11/`, papers 02 and 03; ADR 0003, amendment of 2026-12-14).
 - [ ] The confidential form was opened from a GitHub account other than the owner's: `https://github.com/LucaAlv/open-parlament/security/advisories/new` shows „Worum geht es?“. One test report and one test e-mail arrived.
 
+### Once, after the last merge that changes the store: mint the person registry anew
+
+A store that was replayed many times keeps person keys of rows that are long gone, and the export would publish them. One build without a store issues them anew. It changes the address of most person pages, so it belongs before the first release and never after it. Do it after the replay that the last merged change needs; a replay after it keeps the new keys.
+
+Tried on 2027-01-02 on a copy: 21 minutes, 7 requests to DIP, 20,932 of 643,025 rows of `person_bindings` gone and none added. No vote, Rede, Beitrag or Fakt changed, and one Rede moved to the right person (Christian Kühn).
+
+```bash
+rm -rf .context/mint .context/.mint.private && cp -cR .context/site .context/mint && cp -cR .context/.site.private .context/.mint.private && rm .context/mint/data/open-parlament.sqlite
+```
+
+```bash
+"$(uv python find 3.13.18)" scripts/build_site.py --output-dir .context/mint --backfill-incomplete --enrich mp-roster --sleep 5; echo "exit $?"
+```
+
+```bash
+"$(uv python find 3.13.18)" scripts/compare_store_values.py .context/site .context/mint --cohort all
+```
+
+```bash
+for s in site mint; do sqlite3 -readonly ".context/$s/data/open-parlament.sqlite" "SELECT (SELECT COUNT(*) FROM documents WHERE document_type IS NULL), (SELECT COUNT(*) FROM documents WHERE title IS NULL), (SELECT COUNT(*) FROM documents WHERE origin_json = '[]'), (SELECT COUNT(*) FROM proceedings WHERE status IS NULL)"; done
+```
+
+**Good:** `exit 0`, the comparison names no changed vote, Rede or Fakt, and the last command prints the same line twice. A replay fills a gap in the cached DIP lists from the store before it, and a build without a store cannot, so a higher number in the second line is lost data. Then put the copy in place, and keep the old store until the release is out. No update or build may run meanwhile. If the command stops midway, run the remaining `mv` commands one by one:
+
+```bash
+mv .context/site .context/site-before-mint && mv .context/.site.private .context/.site-before-mint.private && mv .context/mint .context/site && mv .context/.mint.private .context/.site.private
+```
+
+**If not:** the store in use is unchanged until the last command. If DIP stops answering or the second line is higher, delete `.context/mint` and `.context/.mint.private` and try on another day.
+
 ## 1. Set up the terminal
 
 Work in the main checkout, not in a worktree: the store, the MdB-Stammdaten and the DIP key (`.env.local`) are only there. Every later command uses the names set here, so stay in this one terminal window.
@@ -209,3 +239,24 @@ scripts/publish_release.sh --exports-dir "$R/data/exports" --output-dir release 
    Good: the build ends with exit code 0 and the second command prints nothing. Put the path of your own operator file into the first. The operator file holds the name, address and hosting details for Impressum and Datenschutz (`docs/project-documentation.md`, "Operator file"). Without it the build succeeds too, but it writes „Angabe folgt.“ into both pages, and the deploy refuses the site. The same goes for every later build of `.context/site`, so build it right before the deploy.
 
    The dry run printed this command after "once published, build the site with:", but with `--output-dir "$R"` and without the operator file. Leave `--output-dir` out: `$R` stays as the gate checked it, and the deploy sends `.context/site`.
+5. Open the issues for readers and contributors. `docs/release-day-issues/README.md` says what to check first and holds the milestones. `DATA.md` links the label `data-quality`, so do this the same day:
+
+   ```bash
+   gh label create data-quality --description "A published figure, row or label that is wrong or missing" --color D93F0B
+   ```
+
+   ```bash
+   for f in docs/release-day-issues/data-quality/*.md; do tail -n +3 "$f" | gh issue create --title "$(sed -n '1s/^# //p' "$f")" --label data-quality --body-file - || break; done
+   ```
+
+   ```bash
+   for f in docs/release-day-issues/contributor/*.md; do tail -n +3 "$f" | gh issue create --title "$(sed -n '1s/^# //p' "$f")" --label "good first issue" --body-file - || break; done
+   ```
+
+   ```bash
+   gh api repos/LucaAlv/open-parlament/milestones -f title="Website" -f description="The public site: find a sitting, a person, a law or a vote, and see where each figure comes from."
+   gh api repos/LucaAlv/open-parlament/milestones -f title="Further analyses" -f description="Terms over time, reactions in the chamber, and participation in roll-call votes."
+   gh api repos/LucaAlv/open-parlament/milestones -f title="Before 2013" -f description="Wahlperioden 1 to 17, which the Bundestag does not publish as structured files."
+   ```
+
+   Good: one link for each file, and an answer with the title for each milestone. If a loop stops, open only the files after the last link. Then put `→ #NN` in place of the `TODOS.md` entries they cover.

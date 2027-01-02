@@ -1,6 +1,6 @@
 # Verzeichnis von Verarbeitungstätigkeiten nach Art. 30 DSGVO
 
-Erstentwurf vom 22.11.2026, Bearbeitungsstand 28.12.2026. Gegenstand ist der erste Hauptdatenstand von open-parlament auf GitHub. Das Repository ist bereits öffentlich. Der Webspace der eigenen Website ist seit dem 20.12.2026 eingerichtet, ihre Seiten sind noch nicht veröffentlicht. Website und DOI-Archiv sind getrennte, spätere Schritte nach [ADR 0003](../../adr/0003-licences-and-impressum.md#amendment-2026-12-14-the-first-release-goes-out-without-an-outside-answer). Die regelmäßige Verarbeitung politischer Äußerungen fällt nicht unter die Kleinbetriebsausnahme des [Art. 30 Abs. 5 DSGVO](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:32016R0679).
+Erstentwurf vom 22.11.2026, Bearbeitungsstand 02.01.2027. Gegenstand ist der erste Hauptdatenstand von open-parlament auf GitHub. Das Repository ist bereits öffentlich. Der Webspace der eigenen Website ist seit dem 20.12.2026 eingerichtet, ihre Seiten sind noch nicht veröffentlicht. Website und DOI-Archiv sind getrennte, spätere Schritte nach [ADR 0003](../../adr/0003-licences-and-impressum.md#amendment-2026-12-14-the-first-release-goes-out-without-an-outside-answer). Die regelmäßige Verarbeitung politischer Äußerungen fällt nicht unter die Kleinbetriebsausnahme des [Art. 30 Abs. 5 DSGVO](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:32016R0679).
 
 ## Verantwortlicher und Zuständigkeit
 
@@ -34,7 +34,7 @@ Für Dritte im Wortlaut beruft sich das Projekt auf Art. 85 DSGVO in Verbindung 
 | Besucher der eigenen Website | Im Zugriffsprotokoll Zeitpunkt, aufgerufene Adresse, Status, Browserangabe und gekürzte IP-Adresse (IPv4 die ersten beiden Zahlen, IPv6 die ersten 32 Bit). In den Logs des Hosters die vollständige IP-Adresse. In den Tagessummen weder IP-Adresse noch Browserangabe. Eine Adresse, die es nicht gab, kann dort so stehen, wie sie eingegeben wurde. |
 | Personen, die Anfragen oder Meldungen schicken | Absenderadresse oder GitHub-Kennung, Zeitpunkt, Inhalt, gegebenenfalls Nachweise, Aktenzeichen und Bearbeitungsverlauf. Nachrichten können sensible Angaben enthalten. |
 
-**Umfang im lokalen Referenzbestand am 28.12.2026.** 813 Sitzungen vom 22.10.2013 bis 11.12.2026, 61.786 Reden, 46.742 Beiträge und 506.477 Einzelstimmen in 742 Abstimmungen. 6.434 Einträge in `mps` verweisen auf 1.596 verschiedene `person_id`. Das ist keine Zählung der im Text genannten Dritten. Die Zugehörigkeitstabelle umfasst 1.498 verschiedene MdB-Kennungen.
+**Umfang im lokalen Referenzbestand am 02.01.2027.** 816 Sitzungen vom 22.10.2013 bis 18.12.2026, 62.072 Reden, 47.001 Beiträge und 511.517 Einzelstimmen in 750 Abstimmungen. 6.434 Einträge in `mps` verweisen auf 1.596 verschiedene `person_id`. Das ist keine Zählung der im Text genannten Dritten. Die Zugehörigkeitstabelle umfasst 1.498 verschiedene MdB-Kennungen.
 
 Das Projekt legt keine Profilfelder für private Anschriften, Fotos oder soziale Netzwerke an. Der Wortlaut kann solche Angaben dennoch enthalten. Separat ausgezeichnete Zwischenrufe und Reaktionen werden ausgelassen, im Absatz gedruckte können erhalten bleiben (Ausnahmen in `LICENSE-DATA.md`). Der lokale Quellenbestand einschließlich der vollständigen Stammdaten-ZIP geht über die veröffentlichten Spalten hinaus.
 

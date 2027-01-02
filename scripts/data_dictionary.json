@@ -857,7 +857,7 @@
       "meaning": "Dauerhafte Personenkennungen des projektinternen Personenregisters.",
       "columns": {
         "id": {
-          "meaning": "Dauerhaft ausgegebene, URL-taugliche Kennung der konsolidierten Personenseite.",
+          "meaning": "Dauerhaft ausgegebene, URL-taugliche Personenkennung. Nicht jede bezeichnet eine Person: Die Kennungen der aktuellen Personen stehen in mps.person_id.",
           "unit": "Projekt- oder Quellkennung als Text (Bedeutung des konkreten Schlüssels siehe Feldbeschreibung).",
           "source": "scripts/person_registry.py: dauerhaftes Personenregister aus Quellkennungen, Vorkommensbelegen und versionierten Korrekturen; Details in docs/stable-ids.md.",
           "license": "eigene-metadaten-zuordnung"
