@@ -1365,7 +1365,7 @@ class RepairedReportsTests(unittest.TestCase):
         self.assertEqual(page.count("Antrag: Abgelehnt"), inverted_occurrences)
         self.assertNotIn("Kein Ergebnis verfügbar", page)
         # 906's groups are told against the Antrag, with FDP's two Abweichler named.
-        self.assertEqual(page.count(">gegen den Antrag<"), 2)
+        self.assertEqual(page.count(">Ja (hier: gegen den Antrag)<"), 2)
         self.assertIn("Kubicki", page)
         self.assertIn("Strack-Zimmermann", page)
         # ...and so do the archive rows, where a computed result stays marked.

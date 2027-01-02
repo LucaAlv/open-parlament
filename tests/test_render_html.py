@@ -145,8 +145,7 @@ class DossierLayoutTests(unittest.TestCase):
                 report["protocol"] = {**report["protocol"], "verteildatum": value}
                 markup = store_fixture.dossier(report)
                 self.assertEqual("verteilt am" in markup, expected)
-                self.assertEqual(pulse_html.distributed_phrase(report["protocol"]),
-                                 " · verteilt am 2026-06-15" if expected else "")
+                self.assertEqual(" · verteilt am 15.06.2026</p>" in markup, expected)
 
     def test_layout_css_wraps_document_links_and_speaker_names(self) -> None:
         markup = store_fixture.dossier(self.report)
@@ -346,13 +345,13 @@ class AttentionRankingTests(unittest.TestCase):
         aside = self._aside(markup)
         self.assertEqual(re.findall(r'<a class="attention-row" href="#top-(\d+)"[^>]*>', aside), ["3", "2"])
         self.assertIn('<a class="attention-row" href="#top-3" data-cards="top-1 top-3 top-4" title="Rente">', aside)
-        self.assertIn("6 Reden", aside)
+        self.assertIn("6 von 11 Reden (55 %)", aside)
         self.assertIn("<span>Tagesordnungspunkte</span><strong>2</strong>", markup)
-        said = re.findall(r"<p>(\d+ von 11 extrahierten Reden gehören zu [^<]*)</p>", markup)
-        self.assertEqual(said, ["0 von 11 extrahierten Reden gehören zu diesem Teil des Tagesordnungspunkts, 6 zum ganzen.",
-                                "5 von 11 extrahierten Reden gehören zu diesem Tagesordnungspunkt.",
-                                "2 von 11 extrahierten Reden gehören zu diesem Teil des Tagesordnungspunkts, 6 zum ganzen.",
-                                "4 von 11 extrahierten Reden gehören zu diesem Teil des Tagesordnungspunkts, 6 zum ganzen."])
+        said = re.findall(r"<p>(\d+ von 11 Reden der Sitzung [^<]*)</p>", markup)
+        self.assertEqual(said, ["0 von 11 Reden der Sitzung (0 %) · 0 in diesem Teil, 6 im ganzen Tagesordnungspunkt",
+                                "5 von 11 Reden der Sitzung (45 %)",
+                                "2 von 11 Reden der Sitzung (18 %) · 2 in diesem Teil, 6 im ganzen Tagesordnungspunkt",
+                                "4 von 11 Reden der Sitzung (36 %) · 4 in diesem Teil, 6 im ganzen Tagesordnungspunkt"])
 
     # Value: protects=the button that opens the ranking says how many rows there are; fails_when=it counts the parts of a resumed item, or a list
     #   of few items collapses because one has many parts; seam=dossier.page
@@ -387,7 +386,8 @@ class AttentionRankingTests(unittest.TestCase):
         )
         self.assertIn(
             'class="row-title">zur &quot;Sicherung &amp; Zukunft&quot; &lt;Thema&gt; mit einem sehr langen '
-            'ergänzenden Abschnitt…</span>',
+            'ergänzenden Abschnitt, der die sichtbare Zeile über ihre maximale Länge hinaus verlängert</span>'
+            '<span class="row-metric">Beratung des Antrags der Fraktion der CDU/CSU</span>',
             rendered,
         )
         self.assertNotIn("Beratung des Antrags", rendered.split('<span class="row-title">', 1)[1].split('</span>', 1)[0])
@@ -580,7 +580,7 @@ class AttentionRankingTests(unittest.TestCase):
         )
         self.assertRegex(
             aside,
-            r'<div class="ranking-note">Nach Anzahl der Reden sortiert · Balken: Anteil an der gesamten Sitzung</div>',
+            r'<div class="ranking-note">Nach Anzahl der Reden sortiert</div>',
         )
         self.assertNotIn("Sortiert nach Anzahl der Reden.", aside)
         self.assertLess(aside.index('class="ranking-head"'), aside.index('class="ranking-note"'))

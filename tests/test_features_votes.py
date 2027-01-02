@@ -307,7 +307,7 @@ class VoteMemberProfileLinkTests(unittest.TestCase):
                 member = {"name": "Ada Beispiel", "faction": "SPD", "vote": "yes", "profile_url": profile_url}
                 markup = vote_summary(self._item(member), mp_lookup={})
                 self.assertIn('<li class="member-vote-row"><strong>Ada Beispiel</strong>', markup)
-                self.assertIn('<span class="vote-pill vote-yes">ja</span>', markup)
+                self.assertIn('<span class="vote-pill vote-yes">Ja</span>', markup)
                 self.assertNotIn('<strong><a href=', markup)
                 self.assertNotIn(profile_url, markup)
 
@@ -853,7 +853,7 @@ class VoteLeadTests(unittest.TestCase):
                 self.assertIn(expected, markup)
                 self.assertIn("Ja", markup)
                 self.assertIn("Nein", markup)
-                self.assertIn("Enthaltungen", markup)
+                self.assertIn("Enthaltung", markup)
 
     def test_vote_921_lead_preserves_procedural_motion_despite_matching_bill(self) -> None:
         # https://www.bundestag.de/parlament/plenum/abstimmung/abstimmung?id=921

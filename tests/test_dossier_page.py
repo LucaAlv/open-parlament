@@ -1,0 +1,132 @@
+"""The Dossier of one full Sitzung (tests/_dossier_fixture.py), as a reader finds it: its words and where they stand."""
+from __future__ import annotations
+
+import contextlib
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
+import _dossier_fixture as fixture
+import _site_store_fixture as store_fixture
+import build_site
+import derive
+import persist_store
+import site_store
+from _page import Page
+
+
+def dossier(sitting: dict[str, Any] | None = None, *, seats: dict[tuple[str, int], int] | None = None, **options: Any) -> Page:
+    """The page as a build writes it. ``seats``: (Zusammenschluss, Wahlperiode) -> seats in the MdB-Stammdaten."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = store_fixture.build_site_store(Path(tmp) / "site", store_fixture.persistable([{"report": sitting or fixture.sitting()}]))
+        with contextlib.closing(persist_store.connect(path)) as conn, conn:
+            for (name, wahlperiode), count in (seats or {}).items():
+                conn.execute("INSERT OR IGNORE INTO parties VALUES (?, ?, '2025-01-01', '2025-01-01')", (f"test-{name}", name))
+                conn.execute("INSERT INTO party_seats (party_id, wahlperiode, valid_from, seats) SELECT id, ?, '2025-03-25', ? FROM parties WHERE name = ?",
+                             (wahlperiode, count, name))
+        [stored] = build_site.StoredDossiers(path).values()
+    # Two elements side by side are two words here, however the page lays them out.
+    return Page(str(build_site.dossier_page.page(stored, **options)).replace("><", "> <"))
+
+
+class DossierWordingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.page = dossier()
+        cls.text = cls.page.text()
+
+    # Value: protects=dates and places of the Protokoll stand as a reader writes and cites them; fails_when=an ISO date, "101A-110D" or a
+    #   second "Seite" comes back; why_new=the page was the last to print the store's raw forms; seam=dossier.page
+    def test_dates_and_pages_are_written_as_they_are_cited(self) -> None:
+        self.assertIn("Sitzung vom 05.06.2025 · verteilt am 10.06.2025", self.text)
+        self.assertIn("S. 101 A bis 110 D", self.text)
+        self.assertIn("Bundesministerin für Wald · S. 107 C", self.text)
+        self.assertNotIn("2025-06-05", self.text)
+        self.assertNotRegex(self.text, r"\d[A-D]\b(?<!\d \w)")
+
+    # Value: protects=the tile counts namentliche Abstimmungen and says so; fails_when=it reads "Abstimmungen", so a 0 says nothing was
+    #   voted on; why_new=plan dossier-restyle, section 2 item 5; seam=dossier.page
+    def test_the_tile_counts_namentliche_abstimmungen(self) -> None:
+        self.assertIn("Namentliche Abstimmungen 1", self.text)
+
+    # Value: protects=the share of an item is a sentence with both numbers, and a part of an interrupted item says what the whole has;
+    #   fails_when=a number is swapped, the part claims the Reden of the whole, or "extrahiert" comes back; seam=dossier.page
+    def test_the_shares_of_an_item_stand_in_words(self) -> None:
+        first, resumed = (self.page.select(f'article[id="top-{index}"]')[0].text() for index in (1, 4))
+        self.assertIn("3 von 6 Reden der Sitzung (50 %)", first)
+        self.assertRegex(first, r"\d+ Zeichen, \d+ % des Redetextes der Sitzung")
+        self.assertIn("2 von 6 Reden der Sitzung (33 %) · 2 in diesem Teil, 3 im ganzen Tagesordnungspunkt", resumed)
+        self.assertNotIn("im ganzen Tagesordnungspunkt", first)
+        self.assertNotIn("extrahiert", self.text)
+
+    # Value: protects=a title an Antrag gave itself never stands in the ranking without the procedure it was on for; fails_when=the row
+    #   prints the title alone or cuts it; why_new=Sitzungen got the rule in 2026-12, the Dossier did not; seam=dossier.page
+    def test_the_ranking_names_subject_and_procedure(self) -> None:
+        first, second = (row.text() for row in self.page.select("a.attention-row")[:2])
+        self.assertIn("Gesetz zur Anpassung des Waldes", first)
+        self.assertIn("3 von 6 Reden (50 %)", first)
+        self.assertIn("Moore trockenlegen Beratung des Antrags der Fraktion der AfD", second)
+        self.assertIn("3 von 6 Reden (50 %)", second)
+        self.assertIn("Nach Anzahl der Reden sortiert", self.text)
+        for hover in self.page.data("title"):
+            self.assertNotRegex(hover, "Türkis|Ocker")
+
+    # Value: protects=a small share is never printed as none and a share short of all never as all; fails_when=it is only rounded;
+    #   why_new=18/221 has items with 1 of 251 Reden; seam=dossier.share_percent
+    def test_a_share_is_rounded_without_losing_a_rede(self) -> None:
+        said = build_site.dossier_page.share_percent
+        self.assertEqual([said(0, 251), said(1, 251), said(17, 118), said(250, 251), said(251, 251)], ["0 %", "unter 1 %", "14 %", "über 99 %", "100 %"])
+
+    # Value: protects=Fraktionen stand in one order in the whole page, by their seats in that Sitzung's Wahlperiode, then who has none;
+    #   fails_when=each item or vote sorts by its own counts, or a later Wahlperiode's seats decide; why_new=DESIGN.md "always in the same order
+    #   within a view, by size in that Wahlperiode"; seam=dossier.page
+    def test_fraktionen_stand_in_one_order(self) -> None:
+        seats = {("CDU/CSU", 21): 208, ("AfD", 21): 151, ("SPD", 21): 120, ("BÜNDNIS 90/DIE GRÜNEN", 21): 85, ("SPD", 22): 300, ("fraktionslos", 21): 400}
+        page = dossier(seats=seats)
+        first, resumed = (page.select(f'article[id="top-{index}"]')[0] for index in (1, 4))
+        self.assertEqual([label.text() for label in first.select("span.badge")], ["CDU/CSU 1", "SPD 1", "Bundesregierung 1"])
+        self.assertEqual([label.text() for label in resumed.select("span.badge")], ["BÜNDNIS 90/DIE GRÜNEN 1", "fraktionslos 1"])
+        self.assertEqual([row.select("strong")[0].text() for row in first.select("div.vote-fraction-row")], ["CDU/CSU", "SPD"])
+        self.assertEqual([head.text() for head in first.select("section.member-vote-group")[0].select("h4")], ["CDU/CSU"])
+
+    # Value: protects=the order of groups holds for every kind of group; fails_when=a side without seats stands among the Fraktionen, or a
+    #   name the Stammdaten do not know is dropped; seam=derive.in_seat_order
+    def test_groups_without_seats_come_last(self) -> None:
+        self.assertEqual(
+            derive.in_seat_order(["Unbekannt", "weitere Sprechrolle", "Neue Gruppe", "Bundesrat", "fraktionslos", "SPD", "Bundesregierung", "AfD"],
+                                 ("AfD", "fraktionslos", "SPD")),
+            ["AfD", "SPD", "Neue Gruppe", "fraktionslos", "Bundesregierung", "Bundesrat", "weitere Sprechrolle", "Unbekannt"])
+
+    # Value: protects=the Mehrheitsvotum names the Stimme cast and, where a Ja rejected the Antrag, what it meant; fails_when=only the
+    #   direction stands there, which is no Stimme, or the note stands at a direct vote; why_new=DESIGN.md's cast words; seam=dossier.page
+    def test_a_majority_names_the_stimme_and_its_meaning(self) -> None:
+        sitting = fixture.sitting()
+        sitting["agenda_items"][0]["votes"] = [fixture.vote(inverted=True)]
+        rows = [row.text() for row in dossier(sitting).select("div.vote-fraction-row")]
+        self.assertTrue(any("Ja (hier: gegen den Antrag)" in row for row in rows), rows)
+        self.assertTrue(any("Nein (hier: für den Antrag)" in row for row in rows), rows)
+        direct = [row.text() for row in self.page.select("div.vote-fraction-row")]
+        self.assertTrue(any(row.endswith("Nein") for row in direct), direct)
+        self.assertFalse(any("hier:" in row for row in direct), direct)
+        self.assertIn("Cron, Carla Enthaltung", self.text)
+
+
+class SeatOrderTests(unittest.TestCase):
+    # Value: protects=an older Sitzung orders its Fraktionen by the seats of its own Wahlperiode; fails_when=the newest Wahlperiode decides;
+    #   why_new=seat_order knew only one order for the whole site; seam=site_store.seat_order
+    def test_the_order_of_one_wahlperiode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, contextlib.closing(persist_store.connect(Path(tmp) / "store.sqlite")) as conn:
+            persist_store.initialize(conn)
+            for name, wahlperiode, day, seats in (("SPD", 19, "2017-10-24", 153), ("AfD", 19, "2017-10-24", 200), ("AfD", 19, "2021-10-01", 87),
+                                                  ("SPD", 21, "2025-03-25", 120), ("AfD", 21, "2025-03-25", 151)):
+                conn.execute("INSERT OR IGNORE INTO parties VALUES (?, ?, '2025-01-01', '2025-01-01')", (name, name))
+                conn.execute("INSERT INTO party_seats (party_id, wahlperiode, valid_from, seats) VALUES (?, ?, ?, ?)", (name, wahlperiode, day, seats))
+            self.assertEqual(site_store.seat_order(conn, 19), ["SPD", "AfD"])
+            self.assertEqual(site_store.seat_order(conn, 21), ["AfD", "SPD"])
+            self.assertEqual(site_store.seat_order(conn), ["AfD", "SPD"])
+
+
+if __name__ == "__main__":
+    unittest.main()

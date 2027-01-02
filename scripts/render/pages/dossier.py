@@ -17,11 +17,11 @@ import validate_dip_protocol
 from features import Selection, publication_selection
 from features.votes import SittingVotes
 from render_html import (
-    PARTY_COLORS, POLITIKFELD_CHIP_CSS, contribution_counts, distinct_document_count, distributed_phrase, esc,
-    format_count, format_date, format_int, format_percent, global_header_styles, item_stats,
+    PARTY_COLORS, POLITIKFELD_CHIP_CSS, contribution_counts, distinct_document_count, esc,
+    format_count, format_date, format_int, global_header_styles, item_stats,
     listed_label_and_title, mp_page_href, page_head, page_scripts, percent, render_global_header, resumed_items_joined,
-    render_party_stack, render_politikfeld_tags, report_cut, safe_href, short, source_page_text, source_url,
-    speech_anchor, strip_heading_boilerplate, top_documents, vote_key,
+    render_party_stack, render_politikfeld_tags, report_cut, safe_href, source_url, speech_anchor,
+    split_heading, top_documents, vote_key,
 )
 from stable_ids import (
     AgendaKey, agenda_keys, contribution_occurrence_id, key_text, printed_in, source_index,
@@ -334,15 +334,29 @@ def speech_hash_runtime_script() -> str:
     </script>"""
 
 
+def printed_page(place: Mapping[str, Any] | None) -> str:
+    """A place of the Protokoll as it is cited, "10219 B"; "" without one."""
+    if not place or not place.get("page"):
+        return ""
+    return f"{place['page']} {place['quadrant']}" if place.get("quadrant") else str(place["page"])
+
+
 def page_range_text(item: dict[str, Any]) -> str:
     page_range = item.get("page_range") or {}
-    start = page_range.get("start") or {}
-    end = page_range.get("end") or {}
+    start, end = printed_page(page_range.get("start")), printed_page(page_range.get("end"))
     if not start or not end:
         return "keine Seitenangabe"
-    start_ref = f"{start.get('page')}{start.get('quadrant') or ''}"
-    end_ref = f"{end.get('page')}{end.get('quadrant') or ''}"
-    return start_ref if start_ref == end_ref else f"{start_ref}-{end_ref}"
+    return f"S. {start}" if start == end else f"S. {start} bis {end}"
+
+
+def share_percent(value: int, total: int) -> str:
+    """A share in whole percent. One that is not 0 never reads as none, one that is not all never as all."""
+    share = percent(value, total)
+    if 0 < share < 1:
+        return "unter 1 %"
+    if 99 < share < 100:
+        return "über 99 %"
+    return f"{share:.0f} %"
 
 
 # Inline "person" glyph used for the compact abgeordnetenwatch profile link so
@@ -777,6 +791,13 @@ def render_top_parts(parts: list[dict[str, Any]]) -> str:
     return f'<div class="top-parts">{"".join(cells)}</div>'
 
 
+def sitting_dates(protocol: Mapping[str, Any]) -> str:
+    """When the Sitzung was and when its Protokoll was distributed, which DIP does not
+    give for every one (no Sitzung of Wahlperiode 18)."""
+    distributed = format_date(protocol.get("verteildatum"))
+    return f"Sitzung vom {format_date(protocol.get('datum'))}" + (f" · verteilt am {distributed}" if distributed else "")
+
+
 def protocol_title(report: dict[str, Any]) -> str:
     protocol = report.get("protocol") or {}
     return f"open-parlament · {protocol.get('dokumentnummer', 'Plenarprotokoll')}"
@@ -818,7 +839,7 @@ def render_speakers(
         party = stats["parties"][sequence]
         color = PARTY_COLORS.get(party, "#6b7280")
         role = speaker.get("role") or speaker.get("role_short") or party
-        source = source_page_text(speech.get("source_page"))
+        source = printed_page(speech.get("source_page"))
         anchor = speech_anchor(item, speech, sequence)
         mp_href = mp_page_href(speaker, mp_lookup, mp_href_prefix)
         profile_cell = (
@@ -831,7 +852,7 @@ def render_speakers(
             f'<span class="party-dot" style="background:{color}"></span>'
             f'<strong><a class="speaker-link" href="#{esc(anchor)}">{name}</a></strong>'
             f'<span>{esc(role)}</span>'
-            f'<em>{esc(source)}</em>'
+            f'<em>{esc(f"S. {source}" if source else "")}</em>'
             f'<span class="aw-cell">{profile_cell}{render_profile_icon(speaker) if profiles_enabled else ""}</span>'
             "</li>"
         )
@@ -846,11 +867,11 @@ def render_speech_details(item: dict[str, Any], stats: dict[str, Any], profiles_
         party = stats["parties"][sequence]
         color = PARTY_COLORS.get(party, "#6b7280")
         role = speaker.get("role") or speaker.get("role_short") or party
-        source = source_page_text(speech.get("source_page"))
+        source = printed_page(speech.get("source_page"))
         paragraph_html = "".join(f"<p>{esc(paragraph)}</p>" for paragraph in speech.get("paragraphs") or [])
         if not paragraph_html:
             paragraph_html = '<p class="muted">Dieser Bericht enthält keinen Redetext. Erzeuge das JSON mit dem aktuellen Validator neu, um die Rede direkt anzuzeigen.</p>'
-        meta = " · ".join(part for part in [esc(role), f"Seite {esc(source)}" if source else ""] if part)
+        meta = " · ".join(part for part in [esc(role), f"S. {esc(source)}" if source else ""] if part)
         profile_html = render_profile_link(speaker) if profiles_enabled else ""
         cards.append(
             f"""
@@ -889,6 +910,8 @@ class Stored:
     sitting: Mapping[str, Any]
     acquisition: Mapping[str, str | None] = field(default_factory=dict)
     votes: SittingVotes = field(default_factory=SittingVotes)
+    #: The Zusammenschlüsse of its Wahlperiode, most seats first (``site_store.seat_order``).
+    seat_order: tuple[str, ...] = ()
 
 
 def page(
@@ -922,6 +945,7 @@ def page(
         "site_prefix": "../",
         "acquisition_state": acquisition.get("votes"),
         "votes": votes,
+        "seat_order": stored.seat_order,
     }
     item_keys = agenda_keys(items)
     stats_by_index = {item["index"]: item_stats(item, protocol) for item in items}
@@ -943,26 +967,27 @@ def page(
         text_share = percent(stats["total_chars"], total_chars)
         normalized_heading = " ".join(str(item.get("heading") or "").split())
         label, title = listed_label_and_title(item)
-        if normalized_heading:  # the row's tooltip has the whole heading, but no label
-            title = short(strip_heading_boilerplate(normalized_heading), 78)
+        topic = split_heading(title)
         heading_title = f' title="{esc(normalized_heading)}"' if normalized_heading else ""
         cards = " ".join(f"top-{source_index(part['index'])}" for part in parts)
         attention_rows.append(
             '<a class="attention-row" href="#top-{index}"{cards}{heading_title}>'
             '{top}'
-            '<span class="row-title">{title}</span>'
-            '<span class="mini-bars" title="Türkis: Anteil an allen Reden dieser Sitzung. Ocker: Anteil am extrahierten Redetext."><i style="width:{speech_share:.2f}%"></i><b style="width:{text_share:.2f}%"></b></span>'
-            '<span class="row-metric">{speeches} Reden · {speech_share_label} der Sitzung</span>'
+            '<span class="row-title">{title}</span>{context}'
+            '<span class="mini-bars" title="Oben: Anteil an allen Reden dieser Sitzung. Unten: Anteil am Redetext."><i style="width:{speech_share:.2f}%"></i><b style="width:{text_share:.2f}%"></b></span>'
+            '<span class="row-metric">{speeches} von {total_speeches} Reden ({speech_share_label})</span>'
             "</a>".format(
                 index=esc(source_index(item["index"])),
                 cards=f' data-cards="{esc(cards)}"' if len(parts) > 1 else "",
                 heading_title=heading_title,
                 top=f'<span class="row-top">{esc(label)}</span>' if label else "",
-                title=esc(title),
+                title=esc(topic.subject),
+                context=f'<span class="row-metric">{esc(topic.context)}</span>' if topic.context else "",
                 speech_share=speech_share,
                 text_share=text_share,
-                speech_share_label=format_percent(speech_share),
+                speech_share_label=share_percent(stats["speech_count"], total_speeches),
                 speeches=stats["speech_count"],
+                total_speeches=total_speeches,
             )
         )
 
@@ -993,7 +1018,7 @@ def page(
         '<div class="legend"><span><i></i>Reden</span><span><i></i>Redetext</span></div>' if has_ranking else ""
     )
     ranking_note = (
-        '<div class="ranking-note">Nach Anzahl der Reden sortiert · Balken: Anteil an der gesamten Sitzung</div>'
+        '<div class="ranking-note">Nach Anzahl der Reden sortiert</div>'
         if has_ranking
         else ""
     )
@@ -1010,8 +1035,8 @@ def page(
         text_share = percent(stats["total_chars"], total_chars)
         top_documents_html = render_top_documents(item, documents_by_index[item["index"]])
         party_labels = [
-            f"{party} {count}"
-            for party, count in stats["party_counts"].most_common()
+            f"{party} {stats['party_counts'][party]}"
+            for party in derive.in_seat_order(stats["party_counts"], stored.seat_order)
         ]
         vote_sections = (
             "".join(components["votes"].dossier_sections(report, {**votes_component_ctx, "item": votes.item(source_index(item["index"]))}))
@@ -1046,19 +1071,19 @@ def page(
             else ""
         )
         whole = resumed_speeches.get(item["index"])
-        belongs_to = "diesem Tagesordnungspunkt." if whole is None else f"diesem Teil des Tagesordnungspunkts, {whole} zum ganzen."
+        of_whole = "" if whole is None else f" · {stats['speech_count']} in diesem Teil, {whole} im ganzen Tagesordnungspunkt"
         if total_speeches:
             top_bars = f"""
               <div class="top-bars">
                 <div>
-                  <label>Redeanteil <strong>{format_percent(speech_share)}</strong></label>
-                  <div class="bar" title="{stats['speech_count']} von {total_speeches} Reden in dieser Sitzung"><span style="width:{speech_share:.2f}%"></span></div>
-                  <p>{stats['speech_count']} von {total_speeches} extrahierten Reden gehören zu {belongs_to}</p>
+                  <label>Reden</label>
+                  <div class="bar" title="{stats['speech_count']} von {total_speeches} Reden der Sitzung"><span style="width:{speech_share:.2f}%"></span></div>
+                  <p>{stats['speech_count']} von {total_speeches} Reden der Sitzung ({share_percent(stats['speech_count'], total_speeches)}){of_whole}</p>
                 </div>
                 <div>
-                  <label>Textumfang <strong>{format_percent(text_share)}</strong></label>
-                  <div class="bar alt" title="{stats['total_chars']} von {total_chars} extrahierten Redezeichen in dieser Sitzung"><span style="width:{text_share:.2f}%"></span></div>
-                  <p>{format_int(stats['total_chars'])} Zeichen Redetext, {format_percent(text_share)} des aus XML extrahierten Sitzungsprotokolls.</p>
+                  <label>Redetext</label>
+                  <div class="bar alt" title="{format_int(stats['total_chars'])} von {format_int(total_chars)} Zeichen Redetext der Sitzung"><span style="width:{text_share:.2f}%"></span></div>
+                  <p>{format_int(stats['total_chars'])} Zeichen, {share_percent(stats['total_chars'], total_chars)} des Redetextes der Sitzung</p>
                 </div>
               </div>"""
         else:
@@ -1090,7 +1115,7 @@ def page(
                 </div>
                 <div class="score">
                   <strong>{stats['speech_count']}</strong>
-                  <span>Reden</span>
+                  <span>{"Rede" if stats["speech_count"] == 1 else "Reden"}</span>
                 </div>
               </div>
               {top_documents_html}
@@ -1100,7 +1125,7 @@ def page(
               {render_contribution_details(item, protocol, item_keys[item_position], mp_lookup)}
               {top_bars}
               <div class="party-block">
-                {render_party_stack(stats['party_counts'], party_total)}
+                {render_party_stack(stats['party_counts'], party_total, order=derive.in_seat_order(stats['party_counts'], stored.seat_order))}
                 <div class="party-labels">{render_badges(party_labels)}</div>
               </div>
               {summary_sections}
@@ -1516,7 +1541,7 @@ def page(
     .legend span:last-child i {{ background:var(--amber); }}
     .attention-row:last-child {{ border-bottom:0; }}
     .row-top, .eyebrow {{ color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }}
-    .row-title {{ font-weight:650; line-height:1.25; }}
+    .row-title {{ font-weight:650; line-height:1.25; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; }}
     .row-metric {{ color:var(--muted); font-size:12px; }}
     .mini-bars {{ display:grid; gap:3px; height:9px; }}
     .mini-bars i, .mini-bars b {{ display:block; height:3px; border-radius:999px; }}
@@ -2158,13 +2183,13 @@ def page(
       <div>
         <span class="eyebrow">open-parlament</span>
         <h1>{esc(protocol.get('titel') or protocol['dokumentnummer'])}</h1>
-        <p class="subtitle">Sitzung vom {esc(protocol.get('datum'))}{distributed_phrase(protocol)}</p>
+        <p class="subtitle">{esc(sitting_dates(protocol))}</p>
       </div>
       <div class="meta-grid">
         <div class="metric"><span>Tagesordnungspunkte</span><strong>{esc(len(ranked))}</strong></div>
         <div class="metric"><span>Reden</span><strong>{esc(total_speeches)}</strong></div>
         <div class="metric"><span>Drucksachen</span><strong>{esc(distinct_document_count(documents_by_index.values()))}</strong></div>
-        <div class="metric"><span>Abstimmungen</span><strong>{esc(total_votes)}</strong></div>
+        <div class="metric"><span>Namentliche Abstimmungen</span><strong>{esc(total_votes)}</strong></div>
       </div>
     </header>
     {render_cut_gap(report)}
