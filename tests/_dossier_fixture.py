@@ -4,6 +4,8 @@ from __future__ import annotations
 from typing import Any
 
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
+import render_html
+from render.pages import dossier as dossier_page
 
 PDF = "https://dserver.bundestag.de/btp/21/21005.pdf"
 LONG = [
@@ -89,3 +91,14 @@ def sitting(**changes: Any) -> dict[str, Any]:
         "xml_contributions": [beitrag("zu_protokoll", "ID90", 1, "Zoe Zettel", fraktion="SPD", page=120)],
         **changes,
     }
+
+
+def listed_cards(one: dict[str, Any], protocol: dict[str, Any]) -> str:
+    """The card of every Beitrag of ``one``, whether the page lists it or puts it into a Rede."""
+    return dossier_page.render_contribution_details(dossier_page.Beitraege(one, protocol, None), one["xml_contributions"])
+
+
+def spoken(one: dict[str, Any], protocol: dict[str, Any] | None = None) -> tuple[str, str]:
+    """The list of speakers and the Reden of ``one``."""
+    parts = dossier_page.places(one), render_html.item_stats(one, protocol), dossier_page.Beitraege(one, protocol or {}, None)
+    return dossier_page.render_speakers(*parts), dossier_page.render_speech_details(*parts)

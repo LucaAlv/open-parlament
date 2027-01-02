@@ -7,6 +7,7 @@ development view.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
@@ -14,6 +15,7 @@ import derive
 import render_html
 import speech_kinds
 import validate_dip_protocol
+from dip_text import join_with_und
 from features import Selection, publication_selection
 from features.votes import SittingVotes
 from render_html import (
@@ -312,10 +314,11 @@ def speech_hash_runtime_script() -> str:
       function revealSpeech() {
         let id;
         try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
-        const speech = document.getElementById(id);
-        if (!speech || !speech.matches('details.speech-card')) return;
+        const target = document.getElementById(id);
+        const speech = target && target.closest('details.speech-card');
+        if (!speech) return;
         speech.open = true;
-        speech.scrollIntoView({ block: 'start' });
+        target.scrollIntoView({ block: 'start' });
       }
       revealSpeech();
       addEventListener('hashchange', revealSpeech);
@@ -477,82 +480,169 @@ def refuse_repeated_card_keys(report: dict[str, Any], protocol: dict[str, Any]) 
             seen.add(key)
 
 
-def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], agenda_key: AgendaKey | None,
-                                mp_lookup: dict[str, str] | None = None) -> str:
-    """The cards of the Beiträge of one TOP or, with ``agenda_key`` None, of the
-    sitting outside any TOP. ``agenda_key`` is the item's in ``agenda_keys`` of
-    the whole sitting, so a card's HTML id is the stored ``contributions.id``."""
-    cards = []
-    for c in item.get("xml_contributions") or []:
+@dataclass(frozen=True)
+class Parent:
+    """What a Beitrag names as the unit it is printed in or answers: a link inside the page."""
+
+    label: str
+    anchor: str
+    #: Why the unit is not on the page, where only its name is.
+    note: str = ""
+
+
+def parent_of(c: dict[str, Any], item: dict[str, Any], protocol: dict[str, Any], agenda_key: AgendaKey | None) -> Parent | None:
+    # Keys are matched by the store's rule (key_text), so a key differing only in
+    # whitespace still finds its parent, and a blank one looks nothing up.
+    parent = key_text(c.get("parent_rede_id"))
+    if not parent:
+        return None
+    # A nested turn names the unit that prints it in its key; an Erwiderung printed in a Kurzintervention answers for another.
+    contained = printed_in(c.get("rede_id")) == parent
+    parent_label = "Enthaltende Rede" if contained else "Bezugsrede"
+    for i, speech in enumerate(item.get("xml_speakers") or []):
+        if key_text(speech.get("rede_id")) == parent:
+            return Parent(parent_label, speech_anchor(item, speech, i))
+    for other in item.get("xml_contributions") or []:
+        if key_text(other.get("rede_id")) == parent:
+            return Parent("Enthaltender Beitrag", contribution_occurrence_id(protocol.get("id"), agenda_key, other["sequence"], other.get("rede_id")))
+    # The containing Beitrag of a nested turn was erased (ADR 0007): link to its
+    # name on the line render_withheld_contributions prints. Matched through the
+    # id function, so a key the store cleans still finds its row. A withheld
+    # Rede's own nested turns are never stored as Beiträge, so this branch never
+    # meets a withheld Rede; a Kurzintervention answering one is the next branch.
+    anchor = withheld_contribution_id(protocol.get("id"), parent)
+    for other in item.get("xml_withheld_contributions") or []:
+        if withheld_contribution_id(protocol.get("id"), other.get("rede_id")) == anchor:
+            return Parent("Enthaltender Beitrag", anchor, speech_kinds.WITHHELD_REASONS[speech_kinds.ERASED][0])
+    # A Kurzintervention or Erwiderung is printed outside the Rede it answers and stays
+    # stored when that Rede is withheld (ADR 0005) or erased (ADR 0007): link to that
+    # Rede's name on the line render_top_withheld prints, matched through the id
+    # function. The line gives the reason; the card says only that the Rede is
+    # withheld, or that its text was removed. A withheld unit that would not be a
+    # Rede (``would_be``, e.g. one read as a Zwischenfrage) is an „Einheit“ there,
+    # as ``withheld_noun`` calls it on that line.
+    anchor = withheld_occurrence_id(protocol.get("id"), parent)
+    for other in item.get("xml_withheld") or []:
+        if withheld_occurrence_id(protocol.get("id"), other.get("rede_id")) == anchor:
+            note = (speech_kinds.WITHHELD_REASONS[speech_kinds.ERASED][0]
+                    if other.get("reason") == speech_kinds.ERASED else "zurückgehalten")
+            unit_label = parent_label if withheld_noun([other], 1) == "Rede" else (
+                "Enthaltende Einheit" if contained else "Bezugseinheit")
+            return Parent(unit_label, anchor, note)
+    return None
+
+
+@dataclass(frozen=True)
+class Places:
+    """Where the Beiträge of one Tagesordnungspunkt stand on the page."""
+
+    #: The list before the Reden, in the order of the Protokoll.
+    listed: list[dict[str, Any]]
+    #: rede_id of a Rede -> the Kurzinterventionen and Erwiderungen printed directly after it.
+    after: dict[str, list[dict[str, Any]]]
+    #: rede_id of a Rede -> its Zwischenfragen, which are ``listed``: the store has no place for them in the text.
+    asked: dict[str, list[dict[str, Any]]]
+    #: The Reden, each with its position among them, and the Ansprachen (None), as held.
+    spoken: list[tuple[int | None, dict[str, Any]]]
+
+
+def places(item: dict[str, Any]) -> Places:
+    """An answer to a Rede stands in it where the Protokoll prints nothing in between;
+    one that follows another unit stays in the list, as its link says more there."""
+    contributions = item.get("xml_contributions") or []
+    for c in contributions:
         speech_kinds.validate_kind(c["kind"])
-        key = contribution_occurrence_id(protocol.get("id"), agenda_key, c["sequence"], c.get("rede_id"))
-        speaker = c.get("speaker") or {}
-        name = esc(derive.speaker_display_name(speaker) or "Nicht zugeordnet")
+    answers = {c["sequence"]: c for c in contributions if c["kind"] in {speech_kinds.KURZINTERVENTION, speech_kinds.ERWIDERUNG}}
+    after: dict[str, list[dict[str, Any]]] = {}
+    asked: dict[str, list[dict[str, Any]]] = {}
+    reden = item.get("xml_speakers") or []
+    for speech in reden:
+        rede_id = key_text(speech.get("rede_id"))
+        place = speech.get("sequence")
+        while rede_id and place is not None and (answer := answers.get(place + 1)) and key_text(answer.get("parent_rede_id")) == rede_id:
+            after.setdefault(rede_id, []).append(answer)
+            place += 1
+        if zwischenfragen := [c for c in contributions if c["kind"] == speech_kinds.ZWISCHENFRAGE and rede_id and key_text(c.get("parent_rede_id")) == rede_id]:
+            asked[rede_id] = zwischenfragen
+    moved = {id(c) for group in after.values() for c in group}
+    spoken: list[tuple[int | None, dict[str, Any]]] = [*enumerate(reden), *((None, c) for c in contributions if c["kind"] == speech_kinds.ANSPRACHE)]
+    if len(spoken) > len(reden):
+        spoken.sort(key=lambda row: row[1]["sequence"])
+    return Places([c for c in contributions if id(c) not in moved and c["kind"] != speech_kinds.ANSPRACHE], after, asked, spoken)
+
+
+def has_parts(speech: dict[str, Any], where: Places) -> str:
+    """What one Rede has besides its text: "mit 2 Zwischenfragen und 1 Kurzintervention", else ""."""
+    rede_id = key_text(speech.get("rede_id"))
+    counts = Counter(c["kind"] for c in [*where.asked.get(rede_id, ()), *where.after.get(rede_id, ())])
+    return "mit " + join_with_und([format_count(counts[kind], *speech_kinds.KIND_LABELS[kind]) for kind in (
+        speech_kinds.ZWISCHENFRAGE, speech_kinds.KURZINTERVENTION, speech_kinds.ERWIDERUNG) if counts[kind]]) if counts else ""
+
+
+def ansprache_role(c: dict[str, Any]) -> str:
+    """ADR 0004: the page names in what capacity the address was given."""
+    speaker = c.get("speaker") or {}
+    return derive.role_without_name(derive.role_text(speaker), (
+        speaker.get("display_name"), speaker.get("first_name"), speaker.get("last_name"))) or ""
+
+
+NOT_COUNTED = "Nicht als Rede gezählt."
+ZWISCHENFRAGEN_PLACE = "Zwischenfragen druckt das Protokoll innerhalb der Rede. Hier stehen sie davor, mit einem Link zur Rede."
+
+
+@dataclass(frozen=True)
+class Beitraege:
+    """The Beiträge of one TOP or, with ``agenda_key`` None, of the sitting outside any TOP.
+    ``agenda_key`` is the item's in ``agenda_keys`` of the whole sitting, so an element's
+    HTML id is the stored ``contributions.id``."""
+
+    item: dict[str, Any]
+    protocol: dict[str, Any]
+    agenda_key: AgendaKey | None
+    mp_lookup: dict[str, str] | None = None
+
+    def key(self, c: dict[str, Any]) -> str:
+        return contribution_occurrence_id(self.protocol.get("id"), self.agenda_key, c["sequence"], c.get("rede_id"))
+
+    def name(self, c: dict[str, Any]) -> str:
+        name = esc(derive.speaker_display_name(c.get("speaker") or {}) or "Nicht zugeordnet")
         # The registry lookup keys occurrences; never guess a person from a name.
-        person = (mp_lookup or {}).get(key)
-        if person:
-            name = f'<a href="../abgeordnete/{esc(person)}.html">{name}</a>'
-        label = speech_kinds.label_start(speech_kinds.KIND_LABELS[c["kind"]][0])
-        if c["kind"] == speech_kinds.ANSPRACHE:
-            # ADR 0004: the card names in what capacity the address was given.
-            role = derive.role_without_name(derive.role_text(speaker), (
-                speaker.get("display_name"), speaker.get("first_name"), speaker.get("last_name")))
-            label = f"{label} · {role}" if role else label
-        label = esc(label)
+        person = (self.mp_lookup or {}).get(self.key(c))
+        return f'<a href="../abgeordnete/{esc(person)}.html">{name}</a>' if person else name
+
+    def body(self, c: dict[str, Any], *, parent: bool = True) -> str:
+        """Where the Protokoll prints it, what it belongs to, and its text."""
         page = (c.get("source_page") or {}).get("page")
-        href = pdf_page_href(protocol, page)
-        source_label = f"Originalprotokoll · S. {page}" if page else "Originalprotokoll"
-        source = f'<a href="{esc(href)}">{esc(source_label)}</a>' if href else ""
-        # Keys are matched by the store's rule (key_text), so a key differing only in
-        # whitespace still finds its parent, and a blank one looks nothing up.
-        parent = key_text(c.get("parent_rede_id"))
-        containing = ""
-        if parent:
-            # A nested turn names the unit that prints it in its key; an Erwiderung printed in a Kurzintervention answers for another.
-            contained = printed_in(c.get("rede_id")) == parent
-            parent_label = "Enthaltende Rede" if contained else "Bezugsrede"
-            for i, speech in enumerate(item.get("xml_speakers") or []):
-                if key_text(speech.get("rede_id")) == parent:
-                    containing = f'<a href="#{esc(speech_anchor(item, speech, i))}">{parent_label}</a>'
-                    break
-            if not containing:
-                for other in item.get("xml_contributions") or []:
-                    if key_text(other.get("rede_id")) == parent:
-                        parent_key = contribution_occurrence_id(protocol.get("id"), agenda_key, other["sequence"], other.get("rede_id"))
-                        containing = f'<a href="#{esc(parent_key)}">Enthaltender Beitrag</a>'
-                        break
-            if not containing:
-                # The containing Beitrag of a nested turn was erased (ADR 0007): link to its
-                # name on the line render_withheld_contributions prints. Matched through the
-                # id function, so a key the store cleans still finds its row. A withheld
-                # Rede's own nested turns are never stored as Beiträge, so this branch never
-                # meets a withheld Rede; a Kurzintervention answering one is the next branch.
-                anchor = withheld_contribution_id(protocol.get("id"), parent)
-                for other in item.get("xml_withheld_contributions") or []:
-                    if withheld_contribution_id(protocol.get("id"), other.get("rede_id")) == anchor:
-                        removed = speech_kinds.WITHHELD_REASONS[speech_kinds.ERASED][0]
-                        containing = f'<a href="#{esc(anchor)}">Enthaltender Beitrag</a> ({esc(removed)})'
-                        break
-            if not containing:
-                # A Kurzintervention or Erwiderung is printed outside the Rede it answers and stays
-                # stored when that Rede is withheld (ADR 0005) or erased (ADR 0007): link to that
-                # Rede's name on the line render_top_withheld prints, matched through the id
-                # function. The line gives the reason; the card says only that the Rede is
-                # withheld, or that its text was removed. A withheld unit that would not be a
-                # Rede (``would_be``, e.g. one read as a Zwischenfrage) is an „Einheit“ there,
-                # as ``withheld_noun`` calls it on that line.
-                anchor = withheld_occurrence_id(protocol.get("id"), parent)
-                for other in item.get("xml_withheld") or []:
-                    if withheld_occurrence_id(protocol.get("id"), other.get("rede_id")) == anchor:
-                        note = (speech_kinds.WITHHELD_REASONS[speech_kinds.ERASED][0]
-                                if other.get("reason") == speech_kinds.ERASED else "zurückgehalten")
-                        unit_label = parent_label if withheld_noun([other], 1) == "Rede" else (
-                            "Enthaltende Einheit" if contained else "Bezugseinheit")
-                        containing = f'<a href="#{esc(anchor)}">{unit_label}</a> ({esc(note)})'
-                        break
-        body = "".join(f'<p>{esc(text)}</p>' for text in c.get("paragraphs") or [])
-        cards.append(f'<details class="speech-card" id="{esc(key)}"><summary><span class="party-dot"></span><strong>{name}</strong><em>{label}</em></summary><div class="speech-text">{source} {containing}{body}</div></details>')
-    return '<div class="speech-cards contribution-cards">' + "".join(cards) + '</div>' if cards else ""
+        href = pdf_page_href(self.protocol, page)
+        source = f'<a href="{esc(href)}">{esc(f"Originalprotokoll · S. {page}" if page else "Originalprotokoll")}</a>' if href else ""
+        found = parent_of(c, self.item, self.protocol, self.agenda_key) if parent else None
+        link = f'<a href="#{esc(found.anchor)}">{esc(found.label)}</a>{esc(f" ({found.note})" if found.note else "")}' if found else ""
+        return f"{source} {link}" + "".join(f"<p>{esc(text)}</p>" for text in c.get("paragraphs") or [])
+
+    def card(self, c: dict[str, Any]) -> str:
+        label = speech_kinds.label_start(speech_kinds.KIND_LABELS[c["kind"]][0])
+        counted = ""
+        if c["kind"] == speech_kinds.ANSPRACHE:
+            label = " · ".join(part for part in (label, ansprache_role(c)) if part)
+            counted = f'<p class="muted">{NOT_COUNTED}</p>'
+        return (f'<details class="speech-card" id="{esc(self.key(c))}"><summary><span class="party-dot"></span><strong>{self.name(c)}</strong>'
+                f'<em>{esc(label)}</em></summary><div class="speech-text">{counted}{self.body(c)}</div></details>')
+
+    def answer(self, c: dict[str, Any]) -> str:
+        """A Kurzintervention or Erwiderung at the end of the Rede it follows."""
+        label = speech_kinds.label_start(speech_kinds.KIND_LABELS[c["kind"]][0])
+        return (f'<div class="speech-answer" id="{esc(self.key(c))}"><h4>{esc(label)}: {self.name(c)}</h4><p class="muted">{NOT_COUNTED}</p>'
+                f'{self.body(c, parent=False)}</div>')
+
+
+def render_contribution_details(beitraege: Beitraege, listed: list[dict[str, Any]]) -> str:
+    """The cards of the Beiträge that stand in a list of their own, and where the
+    Protokoll prints those a reader would look for inside a Rede."""
+    if not listed:
+        return ""
+    note = (f'<p class="top-contributions">{ZWISCHENFRAGEN_PLACE}</p>'
+            if any(c["kind"] == speech_kinds.ZWISCHENFRAGE for c in listed) else "")
+    return f'<div class="speech-cards contribution-cards">{"".join(map(beitraege.card, listed))}</div>{note}'
 
 
 def render_top_contributions(item: dict[str, Any]) -> str:
@@ -825,79 +915,90 @@ def render_top_documents(item: dict[str, Any], documents: list[tuple[tuple[str, 
     )
 
 
-def render_speakers(
-    item: dict[str, Any],
-    stats: dict[str, Any],
-    mp_lookup: dict[str, str] | None = None,
-    mp_href_prefix: str = "abgeordnete/",
-    profiles_enabled: bool = True,
-) -> str:
+def render_speakers(where: Places, stats: dict[str, Any], beitraege: Beitraege) -> str:
     rows = []
-    for sequence, speech in enumerate(stats["speakers"]):
-        speaker = speech.get("speaker") or {}
+    for position, unit in where.spoken:
+        speaker = unit.get("speaker") or {}
         name = esc(derive.speaker_display_name(speaker))
-        party = stats["parties"][sequence]
-        color = PARTY_COLORS.get(party, "#6b7280")
-        role = speaker.get("role") or speaker.get("role_short") or party
-        source = printed_page(speech.get("source_page"))
-        anchor = speech_anchor(item, speech, sequence)
-        mp_href = mp_page_href(speaker, mp_lookup, mp_href_prefix)
-        profile_cell = (
-            f'<a class="mp-profile-link" href="{esc(mp_href)}" title="Profil von {name} auf open-parlament">Profil</a> '
-            if mp_href
-            else ""
-        )
+        source = printed_page(unit.get("source_page"))
+        profile_cell = ""
+        if position is None:
+            color, role = "transparent", speech_kinds.label_start(speech_kinds.KIND_LABELS[unit["kind"]][0])
+            anchor = beitraege.key(unit)
+        else:
+            party = stats["parties"][position]
+            color = PARTY_COLORS.get(party, "#6b7280")
+            role = speaker.get("role") or speaker.get("role_short") or party
+            anchor = speech_anchor(beitraege.item, unit, position)
+            mp_href = mp_page_href(speaker, beitraege.mp_lookup, "../abgeordnete/")
+            if mp_href:
+                profile_cell = f'<a class="mp-profile-link" href="{esc(mp_href)}" title="Profil von {name} auf open-parlament">Profil</a> '
         rows.append(
             '<li class="speaker-row">'
             f'<span class="party-dot" style="background:{color}"></span>'
             f'<strong><a class="speaker-link" href="#{esc(anchor)}">{name}</a></strong>'
             f'<span>{esc(role)}</span>'
             f'<em>{esc(f"S. {source}" if source else "")}</em>'
-            f'<span class="aw-cell">{profile_cell}{render_profile_icon(speaker) if profiles_enabled else ""}</span>'
+            f'<span class="aw-cell">{profile_cell}{render_profile_icon(speaker)}</span>'
             "</li>"
         )
     return f'<ul class="speaker-list">{"".join(rows)}</ul>'
 
 
-def render_speech_details(item: dict[str, Any], stats: dict[str, Any], profiles_enabled: bool = True) -> str:
+def no_reden(item: dict[str, Any], where: Places) -> str:
+    """Why an item has no Rede, or "" where it has one or where only an Ansprache was held."""
+    if item.get("xml_speakers"):
+        return ""
+    if item.get("xml_withheld"):
+        noun = withheld_noun(item["xml_withheld"], len(item["xml_withheld"]))
+        return f"Keine gezählten Reden; zurückgehaltene {noun} siehe oben"
+    if where.listed or item.get("xml_withheld_contributions"):
+        return "Keine Reden; weitere Beiträge siehe oben"
+    if where.spoken:
+        return ""
+    return NO_REDEN_PROCEDURAL if speech_kinds.has_procedural_rede(item) else "Keine Reden im XML"
+
+
+def render_speech_details(where: Places, stats: dict[str, Any], beitraege: Beitraege) -> str:
+    item = beitraege.item
     cards = []
-    for sequence, speech in enumerate(stats["speakers"]):
+    for position, speech in where.spoken:
+        if position is None:
+            cards.append(beitraege.card(speech))
+            continue
+        rede_id = key_text(speech.get("rede_id"))
         speaker = speech.get("speaker") or {}
         name = esc(derive.speaker_display_name(speaker))
-        party = stats["parties"][sequence]
+        party = stats["parties"][position]
         color = PARTY_COLORS.get(party, "#6b7280")
         role = speaker.get("role") or speaker.get("role_short") or party
         source = printed_page(speech.get("source_page"))
         paragraph_html = "".join(f"<p>{esc(paragraph)}</p>" for paragraph in speech.get("paragraphs") or [])
         if not paragraph_html:
             paragraph_html = '<p class="muted">Dieser Bericht enthält keinen Redetext. Erzeuge das JSON mit dem aktuellen Validator neu, um die Rede direkt anzuzeigen.</p>'
-        meta = " · ".join(part for part in [esc(role), f"S. {esc(source)}" if source else ""] if part)
-        profile_html = render_profile_link(speaker) if profiles_enabled else ""
+        meta = esc(" · ".join(part for part in (role, f"S. {source}" if source else "", has_parts(speech, where)) if part))
+        asked = ", ".join(f'<a href="#{esc(beitraege.key(c))}">{esc(derive.speaker_display_name(c.get("speaker") or {}) or "Nicht zugeordnet")}</a>'
+                          for c in where.asked.get(rede_id, ()))
+        asked_html = f'<p class="muted">Zwischenfragen in dieser Rede: {asked}</p>' if asked else ""
         cards.append(
             f"""
-            <details class="speech-card" id="{esc(speech_anchor(item, speech, sequence))}">
+            <details class="speech-card" id="{esc(speech_anchor(item, speech, position))}">
               <summary>
                 <span class="party-dot" style="background:{color}"></span>
                 <strong>{name}</strong>
                 <em>{meta}</em>
               </summary>
               <div class="speech-text">
-                {profile_html}
+                {render_profile_link(speaker)}
+                {asked_html}
                 {paragraph_html}
+                {"".join(map(beitraege.answer, where.after.get(rede_id, ())))}
               </div>
             </details>
             """
         )
-    if not cards:
-        if item.get("xml_withheld"):
-            noun = withheld_noun(item["xml_withheld"], len(item["xml_withheld"]))
-            return f'<span class="muted">Keine gezählten Reden; zurückgehaltene {noun} siehe oben</span>'
-        if item.get("xml_contributions") or item.get("xml_withheld_contributions"):
-            return '<span class="muted">Keine Reden; weitere Beiträge siehe oben</span>'
-        if speech_kinds.has_procedural_rede(item):
-            return f'<span class="muted">{esc(NO_REDEN_PROCEDURAL)}</span>'
-        return '<span class="muted">Keine Reden im XML</span>'
-    return f'<div class="speech-cards">{"".join(cards)}</div>'
+    note = no_reden(item, where)
+    return (f'<span class="muted">{esc(note)}</span>' if note else "") + (f'<div class="speech-cards">{"".join(cards)}</div>' if cards else "")
 
 
 @dataclass(frozen=True)
@@ -1030,6 +1131,7 @@ def page(
     top_sections = []
     for item_position, item in enumerate(items):
         stats = stats_by_index[item["index"]]
+        where, beitraege = places(item), Beitraege(item, protocol, item_keys[item_position], mp_lookup)
         party_total = sum(stats["party_counts"].values())
         speech_share = percent(stats["speech_count"], total_speeches)
         text_share = percent(stats["total_chars"], total_chars)
@@ -1122,7 +1224,7 @@ def page(
               {render_top_contributions(item)}
               {render_top_withheld(item, protocol)}
               {render_withheld_contributions(item, protocol)}
-              {render_contribution_details(item, protocol, item_keys[item_position], mp_lookup)}
+              {render_contribution_details(beitraege, where.listed)}
               {top_bars}
               <div class="party-block">
                 {render_party_stack(stats['party_counts'], party_total, order=derive.in_seat_order(stats['party_counts'], stored.seat_order))}
@@ -1132,12 +1234,12 @@ def page(
               {vote_sections}
               <section class="speaker-section">
                 <h3>Rednerinnen und Redner</h3>
-                {render_speakers(item, stats, mp_lookup, '../abgeordnete/', True)}
+                {render_speakers(where, stats, beitraege)}
               </section>
               {dev_sections}
               <section class="speech-section">
                 <h3>Reden</h3>
-                {render_speech_details(item, stats, True)}
+                {render_speech_details(where, stats, beitraege)}
               </section>
             </article>
             """
@@ -1179,7 +1281,7 @@ def page(
     sitting_contributions_html = (
         '<section class="top-card"><h2>Beiträge ohne gesicherte TOP-Zuordnung</h2>'
         + render_top_contributions(report) + render_withheld_contributions(report, protocol)
-        + render_contribution_details(report, protocol, None, mp_lookup) + '</section>'
+        + render_contribution_details(Beitraege(report, protocol, None, mp_lookup), report.get("xml_contributions") or []) + '</section>'
         if report.get("xml_contributions") or report.get("xml_withheld_contributions") else ""
     )
     protocol_dev_sections = (
@@ -2082,6 +2184,8 @@ def page(
     .speech-text p {{
       margin:10px 0 0;
     }}
+    .speech-answer {{ margin-top:14px; padding-top:12px; border-top:1px solid #e1e6ee; scroll-margin-top:16px; }}
+    .speech-answer h4 {{ margin:0; font-size:14px; }}
     .muted {{ color:var(--muted); }}
     .status.warn {{ color:var(--red); }}
     footer {{

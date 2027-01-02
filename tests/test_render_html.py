@@ -8,6 +8,7 @@ from typing import Any
 
 import html
 import _support
+import _dossier_fixture
 import _site_store_fixture as store_fixture
 from _support import split_media_screen
 from _page import Page
@@ -807,7 +808,7 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertIn(f'<details class="speech-card" id="{anchor}">', markup)
         script = dossier_page.speech_hash_runtime_script()
         self.assertEqual(markup.count(script), 1)
-        self.assertIn("matches('details.speech-card')", script)
+        self.assertIn("closest('details.speech-card')", script)
         self.assertIn("addEventListener('hashchange', revealSpeech)", script)
         self.assertLess(markup.index(script), markup.index(pulse_html.page_scripts()))
 
@@ -1404,9 +1405,9 @@ class WeekRadarHelperTests(unittest.TestCase):
         nothing = {"index": 2, "heading": "Aktuelle Stunde"}
         self.assertIn(
             "Keine Reden; weitere Beiträge siehe oben",
-            dossier_page.render_speech_details(only_questions, pulse_html.item_stats(only_questions)),
+            _dossier_fixture.spoken(only_questions)[1],
         )
-        markup = dossier_page.render_speech_details(nothing, pulse_html.item_stats(nothing))
+        markup = _dossier_fixture.spoken(nothing)[1]
         self.assertIn("Keine Reden im XML", markup)
         self.assertNotIn("siehe Beiträge", markup)
 
@@ -1419,7 +1420,7 @@ class WeekRadarHelperTests(unittest.TestCase):
             with self.subTest(record=sorted(record)):
                 item = {"index": 1, "heading": "Aktuelle Stunde",
                         "xml_speakers": [{"rede_id": "R1", "sequence": 1, "speaker": {"display_name": "A B"}, **record}]}
-                markup = dossier_page.render_speech_details(item, pulse_html.item_stats(item))
+                markup = _dossier_fixture.spoken(item)[1]
                 self.assertIn("Dieser Bericht enthält keinen Redetext.", markup)
                 self.assertNotIn("Absatz.", markup)
 
@@ -1429,7 +1430,7 @@ class WeekRadarHelperTests(unittest.TestCase):
         item = {"index": 1, "xml_contributions": [
             {"kind": "befragung_frage", "rede_id": "R1", "sequence": 1, "speaker": {"display_name": "A B"},
              "text": "Erster Absatz.\nZweiter Absatz.", "snippet": "Erster Absatz."}]}
-        markup = dossier_page.render_contribution_details(item, {"id": "1"}, None)
+        markup = _dossier_fixture.listed_cards(item, {"id": "1"})
         self.assertIn('<details class="speech-card"', markup)
         self.assertNotIn("Absatz.", markup)
 

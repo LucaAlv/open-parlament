@@ -15,6 +15,7 @@ import derive
 import persist_store
 import site_store
 from _page import Page
+from stable_ids import agenda_keys, contribution_occurrence_id
 
 
 def dossier(sitting: dict[str, Any] | None = None, *, seats: dict[tuple[str, int], int] | None = None, **options: Any) -> Page:
@@ -111,6 +112,88 @@ class DossierWordingTests(unittest.TestCase):
         self.assertTrue(any(row.endswith("Nein") for row in direct), direct)
         self.assertFalse(any("hier:" in row for row in direct), direct)
         self.assertIn("Cron, Carla Enthaltung", self.text)
+
+
+class DossierPlacesTests(unittest.TestCase):
+    """What stands where: the Ansprachen among the Reden, an answer to a Rede inside it, the Zwischenfragen before."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.page = dossier()
+        cls.item = cls.page.select('article[id="top-1"]')[0]
+
+    def rede(self, number: int) -> Any:
+        [card] = self.page.select(f'details[id="speech-1-ID{number}"]')
+        return card
+
+    def beitrag(self, rede_id: str) -> str:
+        return contribution_occurrence_id("5005", self.keys[0], self.places[rede_id], rede_id)
+
+    keys = agenda_keys(fixture.sitting()["agenda_items"])
+    places = {c["rede_id"]: c["sequence"] for c in fixture.sitting()["agenda_items"][0]["xml_contributions"]}
+
+    # Value: protects=a Kurzintervention and its Erwiderung stand at the end of the Rede they follow in the Protokoll, each with its id, its
+    #   speaker and that it is no Rede; fails_when=one loses its id (46,644 links of the person pages point to them), its words, or stands
+    #   twice; why_new=plan dossier-restyle section 2, "Kurzintervention and Erwiderung"; seam=dossier.page
+    def test_what_follows_a_rede_stands_at_its_end(self) -> None:
+        rede = self.rede(1)
+        text = rede.text().split("Erster Absatz", 1)[1]
+        places = [text.index(words) for words in ("Zweiter Absatz von Otto Wiese.", "Kurzintervention", "Beitrag von Karl Kurz.", "Erwiderung", "Beitrag von Otto Wiese.")]
+        self.assertEqual(places, sorted(places))
+        self.assertEqual(text.count("Nicht als Rede gezählt."), 2)
+        for rede_id in ("ID2", "ID3"):
+            self.assertEqual(len(rede.select(f'[id="{self.beitrag(rede_id)}"]')), 1)
+        self.assertEqual(self.item.text().count("Beitrag von Karl Kurz."), 1)
+        self.assertNotIn("Bezugsrede", text)
+
+    # Value: protects=a Kurzintervention printed after another Rede keeps its place in the list, with its link; fails_when=it is moved into
+    #   the Rede it answers though the Protokoll prints it elsewhere; why_new=71 of the baseline's; seam=dossier.page
+    def test_an_answer_printed_elsewhere_stays_in_the_list(self) -> None:
+        [card] = self.page.select(f'details[id="{self.beitrag("ID5")}"]')
+        self.assertIn("Lena Lang", card.text())
+        self.assertIn("#speech-1-ID1", card.links())
+        for number in (1, 4, 7):
+            self.assertNotIn("Lena Lang", self.rede(number).text())
+
+    # Value: protects=the closed line of a Rede says what it has, and the open one leads to its Zwischenfragen; fails_when=a count is wrong,
+    #   a Rede without any says "mit", or a link goes nowhere; why_new=4,602 Reden have one and the closed line hid it; seam=dossier.page
+    def test_a_closed_rede_says_what_it_has(self) -> None:
+        self.assertIn("mit 2 Zwischenfragen, 1 Kurzintervention und 1 Erwiderung", self.rede(1).select("summary")[0].text())
+        self.assertNotIn("mit ", self.rede(4).select("summary")[0].text())
+        for rede_id in ("nested:ID1:3", "nested:ID1:5"):
+            self.assertIn(f"#{self.beitrag(rede_id)}", self.rede(1).links())
+            self.assertEqual(len(self.page.select(f'details[id="{self.beitrag(rede_id)}"]')), 1)
+
+    # Value: protects=a reader learns once per item why Zwischenfragen stand before the Reden; fails_when=it stands at an item without one,
+    #   or calls a Kurzintervention part of a Rede; seam=dossier.page
+    def test_an_item_with_zwischenfragen_says_where_they_are_printed(self) -> None:
+        said = "Zwischenfragen druckt das Protokoll innerhalb der Rede. Hier stehen sie davor, mit einem Link zur Rede."
+        self.assertEqual(self.page.text().count(said), 1)
+        self.assertIn(said, self.item.text())
+
+    # Value: protects=an Ansprache stands between the Reden where it was held, in the list of speakers and below, and is no Rede;
+    #   fails_when=it stays among the Beiträge, loses its id or office, or counts; why_new=DESIGN.md "Reading a speech"; seam=dossier.page
+    def test_an_ansprache_stands_in_the_order_of_the_sitting(self) -> None:
+        names = [row.select("a")[0].text() for row in self.item.select("li.speaker-row")]
+        self.assertEqual(names, ["Otto Wiese", "Nina Tann", "Gast Redner", "Eva Wald"])
+        self.assertIn("Ansprache", self.item.select("li.speaker-row")[2].text())
+        self.assertIn(f"#{self.beitrag('ID6')}", self.item.select("li.speaker-row")[2].links())
+        [section] = self.item.select("section.speech-section")
+        self.assertEqual([card.attrs["id"] for card in section.select("details")],
+                         ["speech-1-ID1", "speech-1-ID4", self.beitrag("ID6"), "speech-1-ID7"])
+        [card] = section.select(f'details[id="{self.beitrag("ID6")}"]')
+        for said in ("Ansprache", "Präsident des Senats", "Nicht als Rede gezählt.", "Beitrag von Gast Redner."):
+            self.assertIn(said, card.text())
+        self.assertIn("3 von 6 Reden der Sitzung", self.item.text())
+
+    # Value: protects=an item with nothing but an Ansprache shows it under "Reden" and does not say that the Reden are missing;
+    #   fails_when=the page says "Keine Reden im XML" above it, or "weitere Beiträge siehe oben" where none are; seam=dossier.page
+    def test_an_item_with_only_an_ansprache(self) -> None:
+        sitting = fixture.sitting()
+        sitting["agenda_items"][2]["xml_contributions"] = [fixture.beitrag("ansprache", "ID31", 1, "Gast Redner", fraktion=None, role="Präsident des Senats")]
+        [section] = dossier(sitting).select('article[id="top-3"]')[0].select("section.speech-section")
+        self.assertEqual(len(section.select("details")), 1)
+        self.assertNotIn("Keine Reden", section.text())
 
 
 class SeatOrderTests(unittest.TestCase):
