@@ -86,11 +86,24 @@ class PublishedReleasesTests(unittest.TestCase):
         for tag in ("data-2027.01.10", "stable-2027.01.10"):
             subprocess.run([*git, "tag", tag], check=True)
         self.assertEqual(published_releases.stable_tags(root), ["stable-2027.01.10"])
+        with self.assertRaisesRegex(RuntimeError, r"cannot read the stable-\* tags"):  # not "no release is stable"
+            published_releases.stable_tags(root / "gone")
 
     def test_the_newest_release_can_be_the_stable_one(self) -> None:
         self.review("2027.03.14", "stable", "2027-03-20")
         releases = self.read(tags=("stable-2027.01.10", "stable-2027.03.14"))
         self.assertEqual([item.version for item in releases if item.reviewed], ["2027.03.14", "2027.01.10"])
+
+    # Value: protects=the README's promise that datenstand.json (11 MB) is needed of the newest stable release alone; fails_when=an older stable release's is asked for, or read into the page; why_new=the folder holds more than one stable release from the second review on; seam=published_releases.read
+    def test_only_the_newest_stable_release_needs_its_file_list(self) -> None:
+        (self.folder / "data-2027.01.10" / "datenstand.json").unlink()
+        self.review("2027.02.07", "stable", "2027-02-20")
+        self.write("2027.02.07", manifest("2027.02.07"), "datenstand.json")
+        releases = self.read(tags=("stable-2027.01.10", "stable-2027.02.07"))
+        self.assertEqual([item.manifest and item.manifest["tag"] for item in releases], ["2027.03.14", "2027.02.07", None])
+        self.review("2027.03.14", "stable", "2027-03-20")
+        releases = self.read(tags=("stable-2027.01.10", "stable-2027.02.07", "stable-2027.03.14"))
+        self.assertEqual([item.manifest and item.manifest["tag"] for item in releases], ["2027.03.14", None, None])
 
     # Value: protects=a release missing from the folder stops the build, with the command that fetches it, and is never left out of the list of changes in silence; fails_when=a gap in the chain, a newer release than the one described or a stable one without its file list is accepted; why_new=the folder is filled by hand; seam=published_releases.read
     def test_an_incomplete_folder_stops_the_build(self) -> None:
@@ -104,6 +117,12 @@ class PublishedReleasesTests(unittest.TestCase):
         (self.folder / "data-2027.02.07" / "changes.json").unlink()
         with self.assertRaisesRegex(RuntimeError, r"changes.json of data-2027.02.07.*gh release download data-2027.02.07"):
             self.read()
+        for previous in (None, "2027.01.10"):  # the chain ends early, or skips a release
+            self.write("2027.02.07", changes("2027.02.07", "2027.01.10"))
+            self.write("2027.03.14", changes("2027.03.14", previous))
+            with self.subTest(previous=previous), self.assertRaisesRegex(RuntimeError, "data-2027.02.07 is not reached"):
+                self.read(tags=() if previous is None else ("stable-2027.01.10",))
+            self.write("2027.01.10", manifest("2027.01.10"), "datenstand.json")
         with self.assertRaisesRegex(RuntimeError, "no folder"):
             published_releases.read(self.folder / "x", manifest=manifest("2027.03.14"), base_url=BASE, reviews=self.reviews, stable_tags=())
 

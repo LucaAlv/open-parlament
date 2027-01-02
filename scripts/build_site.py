@@ -4269,10 +4269,10 @@ def fetch_report(
 # a duplicate of speeches.text), its CSV.gz files, and the SQL "recipes"
 # executed at build time so a visitor can copy the SQL, run it against the
 # file they just downloaded, and get the same
-# rows. Everything the page shows - sizes, checksums, the Datenstand band, the
-# recipe rows, the schema cards - is read from one manifest (datenstand.json)
-# built by export_distribution_data(). The page itself never opens the build
-# store.
+# rows. Sizes, checksums, coverage and the recipe rows are read from one manifest
+# (datenstand.json) built by export_distribution_data(), the stable release and
+# the list of changes from the folder of published releases
+# (published_releases.py). The page itself never opens the build store.
 # ---------------------------------------------------------------------------
 
 
@@ -5704,7 +5704,7 @@ def resolve_data_base_url(value: str) -> str:
         raise ValueError(f"--data-base-url {shown} contains whitespace or a control character")
     if "?" in value or "#" in value:
         raise ValueError(f"--data-base-url {shown} contains a query or fragment; the download links append a path to the base")
-    # The pages refuse such a link (render.markup.href), and curl cannot open the address the Daten page prints.
+    # The pages refuse such a link (render.markup.href), and the citation on the Daten page prints the address, which then names no scheme.
     if value.startswith("//"):
         raise ValueError(f"--data-base-url {shown} names no scheme; use https://, http://, a single leading / or a relative path")
     scheme = _LEADING_SCHEME_RE.match(value)

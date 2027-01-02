@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.68.0] - 2027-01-02
+
+The Daten page is now a place to download and cite the dataset, and it is about an eighth as long as before. Once releases exist, it shows the newest one that a person has reviewed and the newest one that passed the automatic checks, side by side. Below them it says how to cite, how many sittings each year has, and what each release changed. The 18 SQL queries are folded, and each shows its result before its code. Until the first release the page offers no files and says so. No figure moves.
+
+### Added
+
+- **Two releases side by side.** The reviewed one ("Stabiler Stand") comes first, with the day of its review. The newest one ("Laufender Stand") stands beside it. Each has the SQLite file, a list of all CSV files with their sizes, and its checksums.
+- **A citation to copy.** It names the reviewed release, or the newest one while none is reviewed, and the address of its release page.
+- **Sittings per year,** with the number of sittings left out of each year.
+- **A list of what each release changed.** A corrected value stands there with its old and its new value, up to ten for each release, and a link leads to the rest.
+- **Python and pandas in both start guides.** They show how to read a CSV file so that an empty field stays empty and an identifier does not turn into a decimal number.
+
+### Changed
+
+- **The page has the new design.** At a width of 1280 px it is about 4,400 px high (36,026 px before).
+- **The page no longer lists the tables and columns.** `DATA.md`, which comes with every release, describes them, and it has taken over the wording where the page said more.
+- **A site built for a published release needs a folder with all releases** (`--data-releases`). The README has the command that fills it. The build stops and names what is missing if a release is not in the folder.
+
 ## [0.50.67.0] - 2027-01-02
 
 The Daten page and the data export now read everything they state from the database. Until now two things came from files that only the computer which fetched the data has. One is how completely the votes, the profiles and the list of members were fetched, and the other is which sittings the page may link. A site built from a downloaded release does not have those files, and its Daten page would have linked no sitting. Building the whole site from a release alone is not possible yet, because other pages still read those files. No figure moves. On the reference data the page is the same as before, except for the time of the export.

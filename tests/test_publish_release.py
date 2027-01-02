@@ -336,6 +336,10 @@ class DryRunTests(ReleaseTestCase):
         self.assertIn(f"version: {VERSION}", stdout)
         self.assertIn(f"tag: data-{VERSION}", stdout)
         self.assertIn(f"export format: {self.manifest['export_format']}", stdout)
+        fetch = next(line for line in stdout.splitlines() if line.startswith("once published, fetch what the Daten page lists with: "))
+        self.assertEqual(shlex.split(fetch.split(": ", 1)[1]), [
+            "gh", "release", "download", f"data-{VERSION}", "--repo", REPOSITORY, "--pattern", "changes.json", "--pattern", "datenstand.json",
+            "--dir", f".context/published-releases/data-{VERSION}"])
         site = next(line for line in stdout.splitlines() if line.startswith("then build the site with: "))
         self.assertEqual(shlex.split(site.split(": ", 1)[1]), [
             sys.executable, "scripts/build_site.py", "--offline", "--output-dir", str(self.work / "a site"),
