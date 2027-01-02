@@ -497,7 +497,7 @@ Developer payloads are separate from presentation and enrichment. Use `--include
 PORT=9000 OPEN_BROWSER=0 scripts/preview_site.sh
 ```
 
-`--today`, `SOURCE_DATE_EPOCH`, and `--week` pin the build clock for `puls.html` and the sitting week for `puls.html` and the homepage's weekly entry. The selected week on the homepage now matches `puls.html`. No wording on the two pages follows the build date, apart from the line on the next planned Sitzungswoche, whose text without JavaScript does; the date also decides which Sitzungen of DIP's list count as missing ("2 von 3 Sitzungen"), because only one dated before it can be. On both pages a week chosen with `--week` while a newer one has a Dossier is headed "Ausgewählte Sitzungswoche" instead of "Letzte Sitzungswoche", and a week planned to go on after its newest stored Sitzung says so. Pin them so two builds of the same cache are byte-identical:
+`--today`, `SOURCE_DATE_EPOCH`, and `--week` pin the build clock for `puls.html` and the homepage, and the sitting week for `puls.html` and the homepage's weekly entry. The selected week on the homepage now matches `puls.html`. No wording on the two pages follows the build date, apart from the line on the next planned Sitzungswoche, whose text without JavaScript does; the date also decides which Sitzungen of DIP's list count as missing ("2 von 3 Sitzungen"), because only one dated before it can be. On both pages a week chosen with `--week` while a newer one has a Dossier is headed "Ausgewählte Sitzungswoche" instead of "Letzte Sitzungswoche", and a week planned to go on after its newest stored Sitzung says so. Pin them so two builds of the same cache are byte-identical:
 
 | Input | Effect |
 |---|---|

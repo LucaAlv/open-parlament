@@ -136,7 +136,6 @@ import persons
 import build_revision
 import data_export
 import data_manifest
-import data_recipes
 import member_rows
 import release_changes
 import release_version
@@ -4451,13 +4450,13 @@ def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newes
 
 
 def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, seat_order: Sequence[str],
-                         places: Mapping[str, tuple[str, int]]) -> Path:
+                         places: Mapping[str, tuple[str, int]]) -> tuple[analyses.Analysis | None, politikfelder_page.Source | None]:
     """Write ``analysen/``: the index, the Politikfelder overview and a page per
     Politikfeld, and the same for the topics of the term lists. The figures are rows of the recipes in ``manifest``, the export
     the Daten page shows, so both say the same. Without them every page is still
     written and says what is missing. ``places`` holds the
     Tagesordnungspunkte with a Dossier here (``site_store.agenda_places``).
-    Returns the index."""
+    Returns the analysis and the export it was read from, for the start page."""
     source = None
     recipes: dict[str, Any] = {}
     if manifest is not None:
@@ -4496,7 +4495,7 @@ def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, s
             stale_page.unlink()
     for name, markup in pages.items():
         (directory / name).write_text(markup, encoding="utf-8")
-    return directory / "index.html"
+    return analysis, source
 
 
 # ---------------------------------------------------------------------------
@@ -5335,10 +5334,6 @@ def render_site(
     # from this build, or a --data-manifest override), so that is what the
     # in-page "Daten" links key on.
     database_page_href = "database.html" if manifest is not None else None
-    data_stand = None
-    if manifest is not None:
-        stand_display, _ = data_manifest.format_datenstand_timestamp(manifest["generated_at"])
-        data_stand = f"Stand {stand_display} · {pulse_html.format_int(manifest['protocols']['count'])} Protokolle"
 
     rows = read_sitting_rows(database_path, today)
     components = {
@@ -5392,7 +5387,7 @@ def render_site(
     archive = votes_archive_rows(database_path)
     votes_output = write_votes_archive_page(output_dir, archive, rows.newest)
     print(f"abstimmungen: {votes_output['count']} im Archiv", file=sys.stderr)
-    write_analysen_pages(output_dir, manifest, rows.seat_order, rows.agenda_places)
+    analysis, analysis_source = write_analysen_pages(output_dir, manifest, rows.seat_order, rows.agenda_places)
     # Pages the site no longer builds: an output directory rendered before the
     # cut still holds them, and a rebuild must leave the same tree a fresh one does.
     shutil.rmtree(output_dir / "fakt", ignore_errors=True)
@@ -5413,17 +5408,20 @@ def render_site(
         encoding="utf-8",
     )
     calendar = sitzungskalender.load_cache(output_dir)
+    newest_vote = votes_feature.newest_vote(archive)
     index_path.write_text(
         home.page(
             rows.sittings,
-            features=features,
-            recipe_count=data_recipes.recipe_count_word(),
-            database_page_href=database_page_href,
-            data_stand=data_stand,
-            downloads=database_href is not None,
+            today=today,
             week=week,
             coverage=rows.coverage,
             sitzungskalender_cache=calendar,
+            newest_vote=newest_vote,
+            analysis=analysis,
+            analysis_source=analysis_source,
+            newest=rows.newest,
+            database_page_href=database_page_href,
+            downloads=database_href is not None,
         ),
         encoding="utf-8",
     )
@@ -5435,7 +5433,7 @@ def render_site(
             coverage=rows.coverage,
             vote_counts=rows.vote_counts,
             votes_complete=rows.votes_complete,
-            newest_vote=votes_feature.newest_vote(archive),
+            newest_vote=newest_vote,
             seat_order=rows.seat_order,
             newest=rows.newest,
         ),

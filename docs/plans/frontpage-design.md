@@ -1,5 +1,7 @@
 # Front page: direct routes to the latest sitting and sitting week
 
+> Replaced on 2027-01-02 by "Home" in `DESIGN.md`.
+
 Status: design and engineering decisions settled; implementation and verification remain. Planning only, reviewed on 7 October 2026 against the existing local preview. No application changes or commits were made.
 
 The homepage should let a visitor choose between one sitting and a whole sitting week immediately. Today its single-sitting snapshot and its weekly destination both say “Aktueller Puls”; both “Was gerade läuft” actions open the week. The latest sitting itself has no direct homepage link.

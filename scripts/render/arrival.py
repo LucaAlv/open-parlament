@@ -8,7 +8,7 @@ from typing import Any, Mapping, Sequence
 
 from features import votes as votes_feature
 from sitzungskalender import INDEX_URL, gap_sentence, next_sitting_state, planned_end, range_text
-from weekly import Week
+from weekly import Week, week_label
 
 from .components.provenance import gap
 from .components.vote_lead import vote_lead
@@ -51,6 +51,12 @@ def next_sitting_line(weeks: Sequence[dict[str, Any]], *, shown_week: Week, toda
         calendar=href(INDEX_URL),
         gap=gap_sentence(label, state["gap"]),
     )
+
+
+def week_heading(week: Week, *, is_newest: bool) -> str:
+    """The period the page shows. ``is_newest`` is False for a week chosen with --week while a newer
+    one has a Dossier; "Letzte Sitzungswoche" would be false for it."""
+    return f"{'Letzte' if is_newest else 'Ausgewählte'} Sitzungswoche: {week_label(week)}"
 
 
 def planned_note(cache: dict[str, Any] | None, week: Week, newest: date) -> Html | None:

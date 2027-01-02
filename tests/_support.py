@@ -156,7 +156,7 @@ def split_media_screen(css: str) -> tuple[str, list[str]]:
 #: styling inline (docs/plans/render-layer-and-order.md L2, step "move"). A move
 #: changes no byte of the output, so the colour and the wording rule wait for the
 #: restyle, which removes the page from this set.
-NOT_RESTYLED: frozenset[str] = frozenset({"pages/home.py", "pages/dossier.py", "pages/daten.py"})
+NOT_RESTYLED: frozenset[str] = frozenset({"pages/dossier.py", "pages/daten.py"})
 
 
 REFERENCE_STORE_VARIABLE = "OPEN_PARLAMENT_REFERENCE_STORE"

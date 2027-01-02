@@ -86,12 +86,6 @@ def sitting_label(entry: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def week_heading(week: weekly.Week, *, is_newest: bool) -> str:
-    """The period the page shows. ``is_newest`` is False for a week chosen with --week while a newer
-    one has a Dossier; "Letzte Sitzungswoche" would be false for it."""
-    return f"{'Letzte' if is_newest else 'Ausgewählte'} Sitzungswoche: {weekly.week_label(week)}"
-
-
 def week_facts(
     stats: dict[str, Any],
     newest: dict[str, Any],
@@ -715,7 +709,7 @@ def page(
     ]
     return shell.page(
         title=TITLE,
-        heading=week_heading(selected_week, is_newest=selected_week == max(weeks)),
+        heading=arrival.week_heading(selected_week, is_newest=selected_week == max(weeks)),
         body=join(parts),
         data_note=DATA_NOTE,
         active="pulse",

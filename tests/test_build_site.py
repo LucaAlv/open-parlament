@@ -11,7 +11,7 @@ import sqlite3
 import subprocess
 import sys
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,7 +24,7 @@ import _site_store_fixture
 import render_dossier
 from _page import Page
 from _render_page import Element, parse as parse_page
-from _sittings import landing, listed, overview, sitting
+from _sittings import listed, overview, sitting
 import build_site
 import data_export
 import member_rows
@@ -3777,90 +3777,6 @@ class BuildClockAndWeekTests(unittest.TestCase):
     _item = SittingWeekComparisonTests._item
     _entry = SittingWeekComparisonTests._entry
 
-    @staticmethod
-    def _home_section(markup: str, section: str) -> str:
-        return re.search(rf'<section[^>]*aria-labelledby="{section}"[^>]*>(.*?)</section>', markup, re.S).group(1)
-
-    def test_homepage_latest_generated_sitting_and_plain_semantics(self) -> None:
-        old, newest = sitting("21/70", "2026-05-20"), sitting("21/84")
-        markup = landing([old, newest])
-        latest = self._home_section(markup, "latest-sitting")
-        self.assertIn('href="protocols/plenarprotokoll-21-84.html">Sitzungsprotokoll öffnen', latest)
-        self.assertIn('Zuletzt verfügbar · Protokoll 21/84', latest)
-        self.assertIn('<time datetime="2026-06-12">12.06.2026</time>', latest)
-        self.assertIn('Tagesordnung, Reden und vorliegende Abstimmungen', latest)
-        self.assertEqual(markup.count('<main>'), 1)
-        self.assertEqual(markup.count('<h1>'), 1)
-        self.assertIn('<h1>Debatten und Entscheidungen im Bundestag</h1>', markup)
-        self.assertLess(markup.index('id="latest-sitting"'), markup.index('id="selected-week"'))
-        for retired in ('Was gerade', 'Aktueller Puls', 'stat-band', 'snapshot', 'principles', 'Prinzipien', 'Automatisch aktuell', 'Was ist open-parlament?', 'area-card'):
-            self.assertNotIn(retired, markup)
-        main = re.search(r'<main>(.*?)</main>', markup, re.S).group(1)
-        self.assertEqual(main.count('href="puls.html"'), 1)
-        for href in ('overview.html', 'votes/index.html', 'bills/index.html', 'abgeordnete/index.html', 'sources.html'):
-            self.assertIn(f'href="{href}"', main)
-        self.assertNotIn('fakt/', markup)
-
-    def test_homepage_empty_and_undated_recovery_and_error_contracts(self) -> None:
-        for rows in ([], [sitting("21/85", None)], [sitting("21/86", "invalid")]):
-            with self.subTest(rows=rows):
-                markup = landing(rows)
-                weekly = self._home_section(markup, "selected-week")
-                self.assertIn('Noch keine Woche auswertbar', weekly)
-                self.assertIn('href="overview.html">Sitzungen ansehen', weekly)
-                self.assertNotIn('href="puls.html"', weekly)
-                self.assertNotIn('<time ', markup)
-                latest = self._home_section(markup, "latest-sitting")
-                if rows:
-                    self.assertIn('Sitzungsdatum nicht verfügbar', latest)
-                    self.assertIn('Sitzungsprotokoll öffnen', latest)
-                else:
-                    self.assertIn('Noch kein Sitzungsprotokoll verfügbar', latest)
-                    self.assertNotIn('Sitzungsprotokoll öffnen', latest)
-                with self.assertRaises(ValueError):
-                    landing(rows, week=(2026, 1))
-
-    def test_homepage_comparison_promises_follow_weekly_eligibility(self) -> None:
-        for gap in (None, 12, 13):
-            days = {"21/84": "2026-06-12"}
-            if gap is not None:
-                days["21/70"] = (date(2026, 6, 12) - timedelta(weeks=gap)).isoformat()
-            entries = [self._entry(day, number, []) for number, day in days.items()]
-            with self.subTest(gap=gap):
-                home = landing(sitting(number, day) for number, day in days.items())
-                weekly = self._home_section(home, "selected-week")
-                eligible = gap == 12
-                self.assertEqual('mit Vergleich zur vorherigen erfassten Woche' in weekly, eligible)
-                self.assertEqual('Themen und Wochenvergleich öffnen' in weekly, eligible)
-                if not eligible:
-                    self.assertIn('Themen der Woche öffnen', weekly)
-                pulse = puls_page.page(entries, today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
-                self.assertIn('id="wochenvergleich"', pulse)
-                self.assertEqual('Noch keine Vergleichswoche' not in pulse, eligible)
-
-    def test_homepage_year_boundary_and_partial_week(self) -> None:
-        rows = [sitting("21/100", "2027-01-01"), sitting("21/101", None)]
-        markup = landing(rows, coverage=coverage_of({"21/100": "2027-01-01"}, {}))
-        weekly = self._home_section(markup, "selected-week")
-        self.assertIn('KW 53/2026 · 1 Sitzung<', weekly)
-        self.assertIn('<time datetime="2026-12-28">28.12.2026</time>', weekly)
-        self.assertIn('<time datetime="2027-01-03">03.01.2027</time>', weekly)
-        self.assertIn('1 Sitzung ohne Datum nicht berücksichtigt', weekly)
-        self.assertNotIn('vollständig', weekly)
-
-    # Value: protects=optional Daten link and escaped manifest label; fails_when=link gating or HTML escaping is removed; why_new=homepage tests cover periods and core routes, not manifest-driven content; seam=none
-    def test_homepage_data_link_is_optional_and_manifest_label_is_escaped(self) -> None:
-        plain = landing([])
-        source_data = self._home_section(plain, "sources-data")
-        self.assertNotIn('href="database.html"', source_data)
-        self.assertNotIn(">Daten</a>", source_data)
-
-        linked = landing([], database_page_href="database.html", data_stand="Stand <aktuell>")
-        source_data = self._home_section(linked, "sources-data")
-        self.assertIn('<a href="database.html">Daten</a>', source_data)
-        self.assertIn("Stand &lt;aktuell&gt;", source_data)
-        self.assertNotIn("Stand <aktuell>", source_data)
-
     def test_render_site_home_and_week_match_pinned_inputs_and_ignore_catalog_only_latest(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = CurrentPulseOrderTests._output_dir(tmp)
@@ -3873,23 +3789,22 @@ class BuildClockAndWeekTests(unittest.TestCase):
                           protocols=protocols, entries=entries, abg_mps=[], mp_lookup={})
             (output_dir / 'data' / 'sitzungskalender.json').write_text(json.dumps(
                 {"version": 1, "years": {"2026": [["2026-05-18", "2026-05-22"], ["2026-06-08", "2026-06-12"]]}}), encoding="utf-8")
-            for week, count, start, end in ((None, 1, "2026-06-08", "2026-06-14"), ((2026, 21), 2, "2026-05-18", "2026-05-24")):
+            for week, count, row in (
+                (None, 1, "12.06.2026 Letzte Sitzungswoche: KW 24/2026 1 Sitzung · 12. Juni 2026"),
+                ((2026, 21), 2, "21.05.2026 Ausgewählte Sitzungswoche: KW 21/2026 2 Sitzungen · 20.–21. Mai 2026"),
+            ):
                 build_site.render_site(**kwargs, today=date(2026, 9, 15), week=week)
                 home = (output_dir / 'index.html').read_bytes()
                 pulse = (output_dir / 'puls.html').read_bytes()
                 markup = home.decode()
-                weekly = self._home_section(markup, "selected-week")
-                label = "KW 21/2026" if week else "KW 24/2026"
-                self.assertIn(label, weekly)
-                self.assertIn(label.encode(), pulse)
-                self.assertIn(pulse_html.format_count(count, 'Sitzung', 'Sitzungen'), weekly)
-                for datum in (start, end):
-                    self.assertIn(f'datetime="{datum}"', weekly)
-                self.assertEqual('Ausgewählte Sitzungswoche' in weekly, week is not None)
+                part = parse_page(markup).one("section", id="zuletzt")
+                week_row, sitting_row = part.all("li", class_="vrow")
+                self.assertEqual(week_row.text()[:len(row)], row)
+                self.assertIn("KW 21/2026" if week else "KW 24/2026", pulse.decode())
                 # KW 21 is planned until Friday and stored until Thursday; both pages read the build's calendar.
-                for page in (weekly, pulse.decode()):
+                for page in (part.text(), pulse.decode()):
                     self.assertEqual('Geplant ist die Sitzungswoche bis ' in page, week is not None)
-                self.assertIn('href="protocols/plenarprotokoll-21-84.html"', self._home_section(markup, "latest-sitting"))
+                self.assertEqual(sitting_row.one("h3").one("a")["href"], "protocols/plenarprotokoll-21-84.html")
                 self.assertNotIn('protocols/plenarprotokoll-21-99.html', markup)
                 self.assertEqual(len(parse_page(pulse.decode()).one("section", id="sitzungen").all("li", class_="vrow")), count)
                 build_site.render_site(**kwargs, today=datetime(2026, 9, 15, 23, 59), week=week)
@@ -5645,55 +5560,6 @@ class SittingCoveragePagesTests(unittest.TestCase):
         self.assertIn("Gezählt sind nur Sitzungen mit Dossier.", after_the_count())
         self.assertNotIn("Dossier", after_the_count(coverage=self.COMPLETE))
 
-    # Value: protects=the start page's week line names the week's missing Sitzungen; fails_when=an incomplete week, or a build without a catalogue, prints the bare count, or a gap in another week reaches the line; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
-    def test_start_page_names_the_weeks_missing_sitzungen(self) -> None:
-        week = {"21/115": "2026-12-10", "21/116": "2026-12-11"}  # KW 50
-        gap, elsewhere = {"21/114": "2026-12-09"}, {"21/113": "2026-12-03"}
-        only = "(nur Sitzungen mit Dossier)"
-        for today, missing, expected in (
-            (date(2026, 12, 22), gap, f"2 von 3 Sitzungen {only}"),
-            (date(2026, 12, 22), None, f"2 Sitzungen {only}"),
-            (date(2026, 12, 22), elsewhere, "2 Sitzungen"),
-            (date(2026, 12, 13), gap, f"2 von 3 Sitzungen {only}"),
-            (date(2026, 12, 13), {}, "2 Sitzungen"),
-        ):
-            with self.subTest(today=today, missing=missing):
-                rows = [sitting(number, day) for number, day in week.items()]
-                markup = landing(rows, coverage=coverage_of(week, missing, today))
-                self.assertIn(f'<p class="home-meta">KW 50/2026 · {expected}</p>', markup)
-
-    # Value: protects=the start page reads the same on every build date and says so when its week is planned to go on; fails_when=
-    #   an unfinished week stands there as a whole one, a finished one or a build without a calendar claims a plan, or one of
-    #   the five words of DESIGN.md "Aktuell never promises today" comes back; why_new="bisher erfasst" and "Woche läuft" marked
-    #   the state by the build date; seam=home.page
-    def test_start_page_says_when_its_week_is_planned_to_go_on(self) -> None:
-        week = {"21/115": "2026-12-09", "21/116": "2026-12-10"}  # KW 50
-        note = "Geplant ist die Sitzungswoche bis 11. Dezember 2026, die neueste ausgewertete Sitzung ist vom 10.12.2026."
-        calendar = {"version": 1, "years": {"2026": [["2026-12-07", "2026-12-11"]]}}
-        finished = {**week, "21/117": "2026-12-11"}
-        for days, cache, expected in ((week, calendar, True), (finished, calendar, False), (week, None, False)):
-            with self.subTest(days=len(days), calendar=bool(cache)):
-                markup = landing([sitting(number, day) for number, day in days.items()],
-                                 coverage=coverage_of(days, {}), sitzungskalender_cache=cache)
-                text = re.sub(r"<(style|script)\b.*?</\1>|<[^>]+>", "", markup, flags=re.S)
-                self.assertEqual(note in text, expected)
-                self.assertEqual("Geplant ist" in text, expected)
-                self.assertNotRegex(text, r"(?i)\b(heute|gerade|jetzt|läuft|bisher)\b")
-
-    # Value: protects=the start page and Aktuell head a week chosen with --week alike; fails_when=the newest week, named
-    #   with --week, is "Ausgewählte" on one page and "Letzte" on the other; why_new=README states one rule for both; seam=home.page
-    def test_start_page_calls_the_newest_week_the_last_one_even_when_chosen(self) -> None:
-        rows = [sitting("21/84", "2026-06-12"), sitting("21/115", "2026-12-10")]
-        for week, heading, description in (
-            (None, "Letzte Sitzungswoche", "der zuletzt erfassten Woche"),
-            ((2026, 50), "Letzte Sitzungswoche", "der zuletzt erfassten Woche"),
-            ((2026, 24), "Ausgewählte Sitzungswoche", "der ausgewählten Woche"),
-        ):
-            with self.subTest(week=week):
-                markup = landing(rows, week=week)
-                self.assertIn(f">{heading}</h2>", markup)
-                self.assertIn(f"Themen und Redeanteile {description}", markup)
-
     # Value: protects=a Personenseite names the missing Sitzungen of the Wahlperioden its person belongs to, newest first; fails_when=a Wahlperiode known only from a Rede, a Beitrag, a Stimme, a Mandat or the Überblick is left out, or the gap of a Wahlperiode the page does not show is named; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
     def test_person_page_names_the_missing_sitzungen_of_its_wahlperioden(self) -> None:
         def notes(mp: dict[str, Any], **kwargs: Any) -> list[str]:
@@ -5769,7 +5635,7 @@ class SittingCoveragePagesTests(unittest.TestCase):
             )
             wahlperiode = "Ausgewertet sind 2 von 3 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier)."
             for page, expected in (
-                ("index.html", "KW 50/2026 · 2 von 3 Sitzungen (nur Sitzungen mit Dossier)"),
+                ("index.html", "2 von 3 Sitzungen (nur Sitzungen mit Dossier) · 10."),
                 ("abgeordnete/p1.html", wahlperiode),
                 (f"bills/{bill['slug']}.html", wahlperiode),
             ):

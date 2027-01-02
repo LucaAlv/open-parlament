@@ -33,8 +33,7 @@ import build_site as b
 import data_export
 import member_rows
 import data_manifest
-import data_recipes
-from _sittings import landing, overview
+from _sittings import overview
 import facts
 import persist_store as pulse_store
 from render.pages import quellen
@@ -788,30 +787,6 @@ class DatenLabelRenameAcrossPagesTests(unittest.TestCase):
                 markup = renderer(**kwargs)
                 self.assertIn(">Daten<", markup)
                 self.assertNotIn("Datenbank", markup)
-
-
-class RenderLandingPageDatenCardTests(unittest.TestCase):
-    def test_daten_card_present_with_meta_or_absent_by_database_page_href(self) -> None:
-        with_page = landing(
-            [],
-            recipe_count=data_recipes.recipe_count_word(),
-            database_page_href="database.html",
-            data_stand="Stand 15.09.2026, 12:00 MESZ · 42 Protokolle",
-        )
-        self.assertIn(">Daten<", with_page)
-        self.assertIn("Stand 15.09.2026, 12:00 MESZ · 42 Protokolle", with_page)
-        self.assertNotIn("Datenbank erkunden", with_page)
-        self.assertRegex(with_page, r'<li><h3><a href="database.html">Daten</a></h3>')
-        # Value: protects=the landing card counts the recipes the Daten page runs ("sechs geprüfte SQL-Abfragen" for six); fails_when=the card's count word is hard-coded again and stays "fünf" after a recipe is added; why_new=the Daten page test counts its own eyebrow, nothing read the landing card's number; seam=none; no_claim=German wording beyond the count word
-        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf", 12: "zwölf", 13: "dreizehn", 14: "vierzehn", 15: "fünfzehn", 16: "sechzehn", 17: "siebzehn", 18: "achtzehn"}[len(data_recipes.RECIPES)]
-        self.assertIn(f"{word} geprüfte SQL-Abfragen", with_page)
-
-        # The global header nav always links to database.html regardless (a
-        # separate, always-on NAV_ITEMS entry), and a second, unrelated
-        # source row also links to its destination, so identify the optional
-        # data row by its unique description text.
-        without_page = landing([], database_page_href=None, data_stand=None)
-        self.assertNotIn("geprüfte SQL-Abfragen", without_page)
 
 
 class RenderSiteUnavailablePageWiringTests(unittest.TestCase):

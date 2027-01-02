@@ -327,7 +327,7 @@ Nearly square, like paper and cards: 1px on cards and slips, 2px on controls. Pi
 
 **Home.** The door to both angles, which are weighted equally. `heading-1`, the Stand line, then two doors of the same form, Aktuell and then Analysen: a hairline, a heading link with the normal underline, one sentence, and one piece of what stands behind the door.
 - **Aktuell door.** The newest vote as a Vote lead, since the card is what the site is about.
-- **Analysen door.** The lead question of an analysis, then one small panel per Fraktion on a shared axis, each with its name and latest value as text, and one line naming the measure. All of them, because one Fraktion alone would pick a side on the home page, and overlaying them is ruled out. This is a reduced form of small multiples, whose full panels and table stand on the analysis page.
+- **Analysen door.** The lead question of an analysis (for the Politikfelder the one with the largest share in the newest year of at least 20 Sitzungen, a rule instead of our choice), then one small panel per Fraktion on a shared axis, each with its name and latest value as text, and a note naming the measure, the years drawn and how far the figures reach. All of them, because one Fraktion alone would pick a side on the home page, and overlaying them is ruled out. This is a reduced form of small multiples, whose full panels and table stand on the analysis page.
 - **Layout.** Two columns from 761 px, stacked below. At 375 by 667 px the first door ends at 610 px and the second's heading stands at the bottom of the first screen, from 631 to 675 px; at 360 by 640 px only its hairline does. Only the overdue gap may push it lower.
 
 The public site ships with its first analysis (stage 2), built on 2026-12-28. Below them "Zuletzt": the latest Sitzungswoche and Sitzung as date-first rows, then the next planned Sitzungswoche, then a link to the dataset. No third door and no list of all areas, since the navigation already is that list.
@@ -466,9 +466,9 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Header | `.site`, `.brand`, `.skip` | ground | `heading-3`, no rule | Not sticky; skip link first |
 | Navigation | `.site-nav` | ground | `nav`, `--target`, 2px current underline | Wraps; 16px gap; `0.9375rem`, -0.01em and 4px gap up to 760px |
 | Footer | `.site-foot`, `.prov`, `.foot-nav` | ground | `note`, `--target`, `--hair` | Carries the provenance key |
-| Door | `.doors`, `.door`, `.door-what`, `.door-lead` | ground | `heading-2`, `body`, `name`, `--hair` | **Not built yet.** Home only; one column up to 760px |
-| Door panels | `.sparks`, `.spark` | ground | 2px `--c`, 24px high, `figure-small` | **Not built yet.** 3 columns at every width; name and value as text |
-| Vote lead | `.vote-lead`, `.vote-lead-label`, `.vote-lead-verdict`, `.vote-lead-title` | ground | `figure-row` in D-DIN, `note`, `figure-small`, `--target` | Aktuell, Home not built yet; max 44rem; the strip brings its counts |
+| Door | `.doors`, `.door`, `.door-what`, `.door-lead` | ground | `heading-2`, `body`, `heading-3`, `--hair` | Home only; one column up to 760px |
+| Door panels | `.sparks`, `.spark` | ground | 2px `--c`, 24px high, `figure-small`, `--hair` at 0 | 3 columns at every width; name, value and year as text; no dashes for incomplete years, the note names them |
+| Vote lead | `.vote-lead`, `.vote-lead-label`, `.vote-lead-verdict`, `.vote-lead-title` | ground | `figure-row` in D-DIN, `note`, `figure-small`, `--target` | Home and Aktuell; max 44rem; the strip brings its counts |
 | Slip | `.slip`, `.slip.tight` | slip | `--slip`, `--edge`, `--s5`; tight `--s2 --s3`; `--s3` up to 760px | `box-shadow: 0 0 0 1px var(--edge)` |
 | Source line | `.faden`, `.sourced`, `details.beleg` | ground to slip | 1px by `--s5`, `--edge` | Summary keeps a marker |
 | Origin line | `.origin`, `.lab` | slip | `note`, `reference`, `--ink`, `--target` | First in the slip; one per source; `.ref.words` in `body` where the source is named in words |

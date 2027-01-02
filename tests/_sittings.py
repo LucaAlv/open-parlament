@@ -6,7 +6,6 @@ from datetime import date
 from typing import Any, Iterable
 
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
-from features import default_selection
 from render.pages import home, sitzungen
 from site_store import AgendaItem, Listed, StoredSitting, newest_first
 
@@ -27,7 +26,7 @@ def listed(sittings: Iterable[StoredSitting], extra: int = 0) -> Listed:
 def landing(sittings: Iterable[StoredSitting], **kwargs: Any) -> str:
     """index.html over ``sittings``, put in the order the store gives them."""
     return home.page(
-        newest_first(sittings), **{"features": default_selection(), "recipe_count": "acht", **kwargs})
+        newest_first(sittings), **{"today": date(2026, 12, 22), **kwargs})
 
 
 def overview(sittings: Iterable[StoredSitting], **kwargs: Any) -> str:

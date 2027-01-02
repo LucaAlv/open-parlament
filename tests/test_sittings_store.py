@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import sqlite3
 import tempfile
 import unittest
 from datetime import date
@@ -265,6 +266,10 @@ class SittingsStoreTests(unittest.TestCase):
                          ("https://dserver.bundestag.de/btp/21/21002.pdf", "https://dserver.bundestag.de/btp/21/21002.xml"))
         self.assertEqual([(i.top_id, i.heading, i.speech_count) for i in sitting.items],
                          [("Tagesordnungspunkt 1", "Haushalt", 1), ("Zusatzpunkt 1", None, 2), ("Tagesordnungspunkt 2", "Pflege", 0)])
+        self.assertFalse(sitting.cut)
+        with contextlib.closing(sqlite3.connect(self.path)) as store, store:
+            store.execute("UPDATE protocols SET xml_cut = 1")
+        self.assertTrue(site_store.sittings(conn)[0].cut)
 
     # Value: protects=the export counts the catalogue and the dossiers itself and takes the exclusions from the store it copies;
     #   fails_when=a caller has to hand them over and can hand over others; seam=export_distribution_data
