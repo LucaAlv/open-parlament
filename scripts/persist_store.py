@@ -35,6 +35,7 @@ import protocol_text
 import reden
 import reviewed_end_times
 import validate_dip_protocol
+import zwischenrufe
 from publication_state import AcquisitionState
 from stable_ids import (
     AgendaKey, agenda_keys, agenda_occurrence_id, canonical_dip_person_id, contribution_occurrence_id, key_text,
@@ -44,7 +45,7 @@ from stable_ids import (
 )
 
 
-SCHEMA_VERSION = 27
+SCHEMA_VERSION = 30
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -156,6 +157,10 @@ def require_current_schema(conn):
     if protocols and not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='protocol_acquisition'").fetchone():
         # Schema 23: initialize() would add the table empty, and no sitting would
         # say how completely it was fetched; the cached reports are read again.
+        raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
+    if protocols and conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('reactions', 'reaction_notes')").fetchone()[0] < 2:
+        # Before schema 30: initialize() would add the tables empty, and every sitting
+        # would read as one without Beifall.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     documents = {row[1] for row in conn.execute("PRAGMA table_info(documents)")}
     if documents and "herausgeber" not in documents:
@@ -912,6 +917,28 @@ def initialize(conn: sqlite3.Connection) -> None:
           PRIMARY KEY (protocol_id, rank)
         );
 
+        -- What the Stenografischer Dienst noted in brackets, as counts (scripts/zwischenrufe.py).
+        -- notes are Vermerke, never people. Without callers, words, the Rede and who had the
+        -- floor: docs/data-methods.md says why. A note that names several Zusammenschlüsse
+        -- stands once under each; everyone outside one shares a single side. No row means 0.
+        CREATE TABLE IF NOT EXISTS reactions (
+          protocol_id TEXT NOT NULL REFERENCES protocols(id) ON DELETE CASCADE,
+          side TEXT NOT NULL CHECK (side IN (%(sides)s)),
+          kind TEXT NOT NULL CHECK (kind IN (%(reaction_kinds)s)),
+          notes INTEGER NOT NULL CHECK (notes > 0),
+          PRIMARY KEY (protocol_id, side, kind)
+        );
+
+        -- Every note of the file once, by what it says; the last four kinds are not reactions
+        -- or not counted as such: another note, one the reader does not understand, one in a
+        -- withheld unit, one in an annex.
+        CREATE TABLE IF NOT EXISTS reaction_notes (
+          protocol_id TEXT NOT NULL REFERENCES protocols(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL CHECK (kind IN (%(note_kinds)s)),
+          notes INTEGER NOT NULL CHECK (notes > 0),
+          PRIMARY KEY (protocol_id, kind)
+        );
+
         -- Every Plenarprotokoll DIP lists, with or without a Dossier (A4 slice 2).
         -- id is DIP's id, the key of protocols too. An entry whose number or date
         -- names no sitting stays as DIP gives it. Empty without a whole list.
@@ -964,6 +991,9 @@ def initialize(conn: sqlite3.Connection) -> None:
             "would_be_values": _sql_list(validate_dip_protocol.WOULD_BE_VALUES),
             "components": _sql_list(acquisition.STORED_COMPONENTS),
             "acquisition_states": _sql_list(tuple(state.value for state in AcquisitionState)),
+            "sides": _sql_list(zwischenrufe.SIDES),
+            "reaction_kinds": _sql_list(zwischenrufe.KINDS),
+            "note_kinds": _sql_list(zwischenrufe.NOTE_KINDS),
             "gap_reasons": _sql_list(tuple(reason.value for reason in acquisition.STORED_GAPS)),
         }
     )
@@ -2789,6 +2819,17 @@ def persist_warnings(conn: sqlite3.Connection, report: dict[str, Any], protocol_
                      [(protocol_id, rank, text) for rank, text in enumerate(report.get("warnings") or [], start=1)])
 
 
+def persist_reactions(conn: sqlite3.Connection, report: Mapping[str, Any], protocol_id: str) -> None:
+    """The counts of Beifall, Lachen and Zurufe the parse made (``zwischenrufe.SittingCounts.stored``)."""
+    counts = report.get("xml_reactions") or {}
+    for table in ("reactions", "reaction_notes"):
+        conn.execute(f"DELETE FROM {table} WHERE protocol_id = ?", (protocol_id,))
+    conn.executemany("INSERT INTO reactions(protocol_id, side, kind, notes) VALUES (?, ?, ?, ?)",
+                     [(protocol_id, *row) for row in counts.get("sides") or []])
+    conn.executemany("INSERT INTO reaction_notes(protocol_id, kind, notes) VALUES (?, ?, ?)",
+                     [(protocol_id, *row) for row in counts.get("kinds") or []])
+
+
 def persist_unprinted(conn: sqlite3.Connection, report: dict[str, Any], protocol_id: str, now: str) -> None:
     """The mark of a cut Protokoll file on ``protocols``, with the count of DIP
     Reden its cut cannot place (NULL where DIP has not indexed the sitting), and
@@ -2878,6 +2919,7 @@ def persist_report(
                       (report.get("validation_summary") or {}).get("cut_rule_version")))
         persist_acquisition(conn, report, protocol_id)
         persist_warnings(conn, report, protocol_id)
+        persist_reactions(conn, report, protocol_id)
         persist_unprinted(conn, report, protocol_id, now)
         persist_sampled_people(conn, report, now)
         # The names the sitting prints for each speaker, for DIP's activities below.

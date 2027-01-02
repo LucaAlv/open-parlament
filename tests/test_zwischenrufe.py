@@ -13,6 +13,7 @@ from collections import Counter
 from unittest import mock
 
 import _support
+import protocol_text
 import zwischenrufe
 from zwischenrufe import count_sitting, read_comment
 
@@ -454,6 +455,19 @@ class CountTests(unittest.TestCase):
         self.assertEqual(counts.reactions, {("SPD", "SPD", "beifall"): 2, ("SPD", "CDU/CSU", "beifall"): 1,
                                             ("SPD", "AfD", "zuruf_mit_worten"): 1})
 
+    def test_everyone_outside_a_fraktion_or_gruppe_stands_in_one_row_once_a_note(self):
+        """What leaves the store: the Zusammenschlüsse one by one, all others together and never told apart."""
+        counts = count_sitting(sitting(rede(
+            "ID1", marker(fraktion="SPD"), note("Beifall bei der SPD sowie des Abg. Max Muster [fraktionslos] und auf der Regierungsbank"),
+            note("Beifall im ganzen Hause"), note("Zuruf"), note("Beifall bei der SPD und der CDU/CSU"), note("Beifall bei der SDP"))), withheld=())
+        outside = zwischenrufe.OUTSIDE
+        self.assertEqual(counts.sides, {("SPD", "beifall"): 2, ("CDU/CSU", "beifall"): 1, (outside, "beifall"): 2, (outside, "zuruf_ohne_worte"): 1})
+        self.assertEqual(counts.kinds, {"beifall": 3, "zuruf_ohne_worte": 1, "unlesbar": 1})
+
+    def test_a_tree_already_read_counts_as_its_text(self):
+        xml = sitting(rede("ID1", marker(fraktion="SPD"), note("Beifall bei der SPD")), rede("ID2", marker(fraktion="AfD"), note("Unruhe")))
+        self.assertEqual(zwischenrufe.count_tree(protocol_text.read_protocol(xml), withheld={"ID2"}), count_sitting(xml, withheld={"ID2"}))
+
     def test_withheld_units_count_nothing_and_are_listed_apart(self):
         xml = sitting(rede("ID1", marker(fraktion="SPD"), note("Beifall bei der SPD – Unruhe")),
                       rede("ID2", marker(fraktion="AfD"), note("Beifall bei der AfD")))
@@ -544,6 +558,9 @@ class ClosedListTests(unittest.TestCase):
             zwischenrufe.SittingCounts(1, Counter({("Erika Geheim", "beifall"): 1}), Counter(), Counter())
         with self.assertRaises(ValueError):
             zwischenrufe.SittingCounts(1, Counter(), Counter({("SPD", "Erika Geheim", "beifall"): 1}), Counter())
+        for side in ("Erika Geheim", "fraktionslos", "Bundesregierung"):
+            with self.assertRaises(ValueError):
+                zwischenrufe.SittingCounts(1, Counter(), Counter(), Counter(), Counter({(side, "beifall"): 1}))
 
 
 class ReadSampleTests(unittest.TestCase):

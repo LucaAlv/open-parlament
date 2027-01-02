@@ -165,6 +165,8 @@ _TABLE_SOURCE_DERIVED = (
         "term_patterns", "term_mentions", "speech_words",
         # Counted from mdb_zugehoerigkeiten (derive.party_seats), not read.
         "party_seats",
+        # Counted from the notes in the Protokoll (scripts/zwischenrufe.py).
+        "reactions", "reaction_notes",
         # The local store's own schema version counter, not source data.
         "schema_migrations",
     }

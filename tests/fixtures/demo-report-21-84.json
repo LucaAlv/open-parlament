@@ -826,6 +826,7 @@
     "vote_inputs_version": 2,
     "heading_paragraphs_version": 5,
     "vote_outcome_version": 2,
+    "dip_match_version": 1,
     "xml_drucksache_count": 2,
     "tops_with_xml_drucksachen": 1,
     "xml_speech_count": 14,
@@ -844,5 +845,199 @@
     "printed_reden": 85,
     "unique_person_ids": 14,
     "extracted_text_char_count": 57748
+  },
+  "xml_reactions": {
+    "version": 1,
+    "sides": [
+      [
+        "AfD",
+        "beifall",
+        112
+      ],
+      [
+        "AfD",
+        "heiterkeit",
+        3
+      ],
+      [
+        "AfD",
+        "lachen",
+        7
+      ],
+      [
+        "AfD",
+        "zuruf_an_andere",
+        1
+      ],
+      [
+        "AfD",
+        "zuruf_mit_worten",
+        123
+      ],
+      [
+        "AfD",
+        "zuruf_ohne_worte",
+        11
+      ],
+      [
+        "BÜNDNIS 90/DIE GRÜNEN",
+        "beifall",
+        193
+      ],
+      [
+        "BÜNDNIS 90/DIE GRÜNEN",
+        "heiterkeit",
+        5
+      ],
+      [
+        "BÜNDNIS 90/DIE GRÜNEN",
+        "widerspruch",
+        1
+      ],
+      [
+        "BÜNDNIS 90/DIE GRÜNEN",
+        "zuruf_an_andere",
+        1
+      ],
+      [
+        "BÜNDNIS 90/DIE GRÜNEN",
+        "zuruf_mit_worten",
+        105
+      ],
+      [
+        "BÜNDNIS 90/DIE GRÜNEN",
+        "zuruf_ohne_worte",
+        24
+      ],
+      [
+        "CDU/CSU",
+        "beifall",
+        230
+      ],
+      [
+        "CDU/CSU",
+        "heiterkeit",
+        6
+      ],
+      [
+        "CDU/CSU",
+        "lachen",
+        1
+      ],
+      [
+        "CDU/CSU",
+        "widerspruch",
+        2
+      ],
+      [
+        "CDU/CSU",
+        "zuruf_an_andere",
+        2
+      ],
+      [
+        "CDU/CSU",
+        "zuruf_mit_worten",
+        41
+      ],
+      [
+        "CDU/CSU",
+        "zuruf_ohne_worte",
+        11
+      ],
+      [
+        "Die Linke",
+        "beifall",
+        97
+      ],
+      [
+        "Die Linke",
+        "zuruf_an_andere",
+        1
+      ],
+      [
+        "Die Linke",
+        "zuruf_mit_worten",
+        88
+      ],
+      [
+        "Die Linke",
+        "zuruf_ohne_worte",
+        46
+      ],
+      [
+        "SPD",
+        "beifall",
+        241
+      ],
+      [
+        "SPD",
+        "heiterkeit",
+        7
+      ],
+      [
+        "SPD",
+        "lachen",
+        1
+      ],
+      [
+        "SPD",
+        "widerspruch",
+        1
+      ],
+      [
+        "SPD",
+        "zuruf_an_andere",
+        2
+      ],
+      [
+        "SPD",
+        "zuruf_mit_worten",
+        28
+      ],
+      [
+        "SPD",
+        "zuruf_ohne_worte",
+        8
+      ],
+      [
+        "ohne Fraktion oder Gruppe",
+        "beifall",
+        3
+      ]
+    ],
+    "kinds": [
+      [
+        "beifall",
+        534
+      ],
+      [
+        "heiterkeit",
+        12
+      ],
+      [
+        "keine_reaktion",
+        4
+      ],
+      [
+        "lachen",
+        9
+      ],
+      [
+        "widerspruch",
+        3
+      ],
+      [
+        "zuruf_an_andere",
+        7
+      ],
+      [
+        "zuruf_mit_worten",
+        385
+      ],
+      [
+        "zuruf_ohne_worte",
+        93
+      ]
+    ]
   }
 }

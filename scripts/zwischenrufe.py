@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Iterable, Iterator, NamedTuple
 
 import derive
@@ -50,6 +50,10 @@ NO_REACTION = "keine_reaktion"
 UNREAD = "unlesbar"
 LEFTOVER = (NO_REACTION, UNREAD)
 
+#: The reading of the notes. A report counted under another one is read again from its XML
+#: (``build_site.stale_causes``, cause "reactions"); raise it when a count can move.
+VERSION = 1
+
 ZUSAMMENSCHLUESSE = (
     "CDU/CSU", "SPD", "AfD", "BÜNDNIS 90/DIE GRÜNEN", "Die Linke", "FDP", derive.GRUPPE_DIE_LINKE, derive.GRUPPE_BSW,
 )
@@ -64,10 +68,18 @@ REACTING = (*ZUSAMMENSCHLUESSE, FRAKTIONSLOS, *derive.SPRECHROLLE_LABELS.values(
 #: Everyone who can have the floor when a note is made (``count_sitting``).
 FLOORS = (*ZUSAMMENSCHLUESSE, FRAKTIONSLOS, *derive.SPRECHROLLE_LABELS.values(), CHAIR, NOT_NAMED)
 
+#: Everyone else, in the store and the export: one person was the only fraktionslose
+#: Abgeordnete, or the only speaker for a side, in many a Sitzung (docs/plans/zwischenrufe.md),
+#: so these are never told apart there.
+OUTSIDE = "ohne Fraktion oder Gruppe"
+SIDES = (*ZUSAMMENSCHLUESSE, OUTSIDE)
+
 #: Why notes are found but not counted: they stand in a withheld unit (ADR 0005), or in
 #: an annex, where no one had the floor.
 WITHHELD = "zurueckgehalten"
 ANNEX = "anlage"
+#: What every note of a file counts as, once.
+NOTE_KINDS = (*KINDS, *LEFTOVER, WITHHELD, ANNEX)
 
 
 class Note(NamedTuple):
@@ -349,15 +361,33 @@ class SittingCounts:
     reactions: Counter[tuple[str, str, str]]
     #: WITHHELD or ANNEX -> notes.
     set_apart: Counter[str]
+    #: (one of SIDES, Art) -> notes, once for every Zusammenschluss a note names and at
+    #: most once for OUTSIDE. The only count by who reacted that the store holds.
+    sides: Counter[tuple[str, str]] = field(default_factory=Counter)
 
     def __post_init__(self) -> None:
-        allowed = ((self.notes, (FLOORS, (*KINDS, *LEFTOVER))), (self.reactions, (FLOORS, REACTING, KINDS)))
+        allowed = ((self.notes, (FLOORS, (*KINDS, *LEFTOVER))), (self.reactions, (FLOORS, REACTING, KINDS)), (self.sides, (SIDES, KINDS)))
         for counts, lists in allowed:
             for key in counts:
                 if len(key) != len(lists) or any(value not in closed for value, closed in zip(key, lists)):
                     raise ValueError("a count is keyed by a value outside the closed lists of scripts/zwischenrufe.py")
         if not set(self.set_apart) <= {WITHHELD, ANNEX}:
             raise ValueError("notes are set apart for a reason outside WITHHELD and ANNEX")
+
+    @property
+    def kinds(self) -> Counter[str]:
+        """Art or LEFTOVER -> notes, each once, whoever had the floor."""
+        kinds: Counter[str] = Counter()
+        for (_floor_side, kind), count in self.notes.items():
+            kinds[kind] += count
+        return kinds
+
+    def stored(self) -> dict[str, Any]:
+        """What a report and the store keep: neither who had the floor nor who reacted
+        outside a Zusammenschluss. Lists, as a cached report gives them back."""
+        kinds = self.kinds + self.set_apart
+        return {"version": VERSION, "sides": [[*key, count] for key, count in sorted(self.sides.items())],
+                "kinds": [[kind, count] for kind, count in sorted(kinds.items())]}
 
     @property
     def found(self) -> int:
@@ -490,8 +520,14 @@ def count_sitting(xml_text: str, *, withheld: Iterable[str]) -> SittingCounts:
     the Sitzung's withheld units (``withheld_units``); the notes of a source ``<rede>``
     that holds one are set apart whole, also where only a part of it is withheld
     (``_withheld_elements``)."""
-    root = protocol_text.read_protocol(xml_text)
-    number = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
+    return count_tree(protocol_text.read_protocol(xml_text), withheld=withheld)
+
+
+def count_tree(root: ET.Element, *, withheld: Iterable[str], number: str | None = None) -> SittingCounts:
+    """``count_sitting`` for a tree as ``protocol_text.read_protocol`` gives it. Marks the
+    tree: hand it one that no one else reads. ``number``: the Sitzung, where the caller knows
+    it; else what the root prints."""
+    number = number or f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
     if not re.fullmatch(r"\d+/\d+", number):
         raise CountError("a Plenarprotokoll XML without a number")
     try:
@@ -514,6 +550,7 @@ def _count(root: ET.Element, number: str, withheld: Iterable[str]) -> SittingCou
     comments = 0
     notes: Counter[tuple[str, str]] = Counter()
     reactions: Counter[tuple[str, str, str]] = Counter()
+    sides: Counter[tuple[str, str]] = Counter()
     set_apart: Counter[str] = Counter()
     for comment, floor in _comments(root, protocol):
         comments += 1
@@ -523,8 +560,18 @@ def _count(root: ET.Element, number: str, withheld: Iterable[str]) -> SittingCou
             continue
         for note in read:
             notes[floor, note.kind] += 1
-            reactions.update((floor, _of_the_day(side, protocol), note.kind) for side in note.reacting)
-    return SittingCounts(comments, notes, reactions, set_apart)
+            reacting = [_of_the_day(side, protocol) for side in note.reacting]
+            reactions.update((floor, side, note.kind) for side in reacting)
+            sides.update((side, note.kind) for side in {side if side in ZUSAMMENSCHLUESSE else OUTSIDE for side in reacting})
+    return SittingCounts(comments, notes, reactions, set_apart, sides)
+
+
+def count_report(report: dict[str, Any], tree: ET.Element, number: str | None) -> None:
+    """Puts the counts of a sitting into its report, as ``persist_store.persist_reactions``
+    stores them. ``tree`` is its XML as ``protocol_text.read_protocol`` gives it, not yet
+    marked by the parser; ``number`` the sitting it was fetched for. The report says which units are withheld."""
+    withheld = [unit["rede_id"] for item in report.get("agenda_items") or [] for unit in item.get("xml_withheld") or []]
+    report["xml_reactions"] = count_tree(tree, withheld=withheld, number=number).stored()
 
 
 def _of_the_day(side: str, protocol: dict[str, Any]) -> str:

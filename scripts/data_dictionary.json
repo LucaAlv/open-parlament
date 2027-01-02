@@ -3004,6 +3004,58 @@
           "license": "eigene-auswertung"
         }
       }
+    },
+    "reactions": {
+      "meaning": "Wie oft das Protokoll einer Sitzung Beifall, Lachen, Zurufe und Ähnliches vermerkt, je Fraktion oder Gruppe und Art. Gezählt sind Vermerke, nicht Personen. Ein Vermerk, der mehrere Fraktionen nennt, zählt bei jeder einmal: Die Zeilen verschiedener Seiten lassen sich nicht addieren, die Summe je Art steht in reaction_notes. Ohne Zeile, wenn es keinen solchen Vermerk gibt. Wer rief, was gerufen wurde und wer gerade redete, steht nicht in der Tabelle.",
+      "columns": {
+        "protocol_id": {
+          "meaning": "Kennung des Plenarprotokolls der Sitzung, deren Vermerke gezählt sind.",
+          "unit": "DIP-Protokollkennung als Text.",
+          "source": "DIP-API-Protokollkennung des übergeordneten Sitzungsdatensatzes (protocols.id).",
+          "license": "eigene-auswertung"
+        },
+        "side": {
+          "meaning": "Fraktion oder Gruppe, der das Protokoll die Reaktion zuschreibt. „ohne Fraktion oder Gruppe“ fasst alles andere zusammen: fraktionslose Abgeordnete, Bundesregierung, Bundesrat, Sitzungsleitung, Tribüne, das ganze Haus und Vermerke, die niemanden nennen.",
+          "unit": "Name wie in parties.name oder „ohne Fraktion oder Gruppe“, als Text.",
+          "source": "Vermerke in Klammern (kommentar) im Protokoll-XML, gezählt in scripts/zwischenrufe.py.",
+          "license": "eigene-auswertung"
+        },
+        "kind": {
+          "meaning": "Art der Reaktion: beifall, heiterkeit, lachen, widerspruch und unruhe, wie das Protokoll sie nennt; zuruf_mit_worten (ein Zuruf, dessen Wortlaut das Protokoll druckt), zuruf_ohne_worte (es vermerkt nur, dass gerufen wurde), zuruf_an_andere (ein Gegenruf oder ein Zuruf, bei dem gedruckt ist, an wen er ging); sonstige (Klatschen, Pfiffe, Zustimmung und andere seltene Vermerke).",
+          "unit": "Kürzel als Text.",
+          "source": "Vermerke in Klammern (kommentar) im Protokoll-XML, gezählt in scripts/zwischenrufe.py.",
+          "license": "eigene-auswertung"
+        },
+        "notes": {
+          "meaning": "Anzahl der Vermerke dieser Art, die diese Seite nennen.",
+          "unit": "Anzahl als Ganzzahl, mindestens 1.",
+          "source": "Vermerke in Klammern (kommentar) im Protokoll-XML, gezählt in scripts/zwischenrufe.py.",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
+    "reaction_notes": {
+      "meaning": "Alle Vermerke in Klammern in der Protokolldatei einer Sitzung, jeder einmal, je Art. Die Summe der Zeilen einer Sitzung ist die Zahl ihrer Vermerke. Ohne Zeile, wenn es keinen gibt.",
+      "columns": {
+        "protocol_id": {
+          "meaning": "Kennung des Plenarprotokolls der Sitzung, deren Vermerke gezählt sind.",
+          "unit": "DIP-Protokollkennung als Text.",
+          "source": "DIP-API-Protokollkennung des übergeordneten Sitzungsdatensatzes (protocols.id).",
+          "license": "eigene-auswertung"
+        },
+        "kind": {
+          "meaning": "Art wie in reactions.kind, dazu vier Arten, die reactions nicht führt: keine_reaktion (ein anderer Vermerk, etwa „Glocke der Präsidentin“), unlesbar (die Auswertung versteht den Vermerk nicht ganz und rät nicht), zurueckgehalten (er steht in einer Rede, die zurückgehalten ist oder einen zurückgehaltenen Teil hat, siehe withheld_units), anlage (er steht in einer Anlage).",
+          "unit": "Kürzel als Text.",
+          "source": "Vermerke in Klammern (kommentar) im Protokoll-XML, gezählt in scripts/zwischenrufe.py.",
+          "license": "eigene-auswertung"
+        },
+        "notes": {
+          "meaning": "Anzahl der Vermerke dieser Art.",
+          "unit": "Anzahl als Ganzzahl, mindestens 1.",
+          "source": "Vermerke in Klammern (kommentar) im Protokoll-XML, gezählt in scripts/zwischenrufe.py.",
+          "license": "eigene-auswertung"
+        }
+      }
     }
   }
 }

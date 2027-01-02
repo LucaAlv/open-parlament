@@ -764,6 +764,24 @@ class RefusedSourceTests(unittest.TestCase):
         report["agenda_items"][0]["xml_speakers"][0]["speaker"]["role"] = "Oberaufseher"
         return report
 
+    # Value: protects=a file whose notes cannot be counted is refused like any other: the old report stays and the new sitting is stored;
+    #   fails_when=CountError, a ValueError, ends the run; why_new=the count runs in fetch_report, after the parser; seam=main
+    def test_an_old_sitting_whose_notes_cannot_be_counted_keeps_its_report(self) -> None:
+        count = build.zwischenrufe.count_tree
+
+        def refuse(root, *, withheld, number):
+            if number == "21/1":
+                raise build.zwischenrufe.CountError("21/1: its notes cannot be counted")
+            return count(root, withheld=withheld, number=number)
+
+        before = self.old_report.read_text(encoding="utf-8")
+        with mock.patch.object(build.zwischenrufe, "count_tree", side_effect=refuse):
+            code, stderr = self.run_main({n: report_for(int(n[-1]), acquisition={**COMPLETE_VOTES, "records": 1}) for n in ("21/1", "21/4")})
+        self.assertEqual(code, 1, stderr)
+        self.assertTrue(self.rows("21/4"))
+        self.assertEqual((self.old_report.read_text(encoding="utf-8"), self.xml.read_text(encoding="utf-8")), (before, "<old/>"))
+        self.assertIn("source_refused: 21/1\n", stderr)
+
     # Value: protects=one old sitting whose file is refused keeps its report, XML and rows, and the new sitting still reaches the store; fails_when=the refusal ends the run, the old report is dropped or overwritten, or the run exits 0; why_new=a refused old sitting kept every new one out (TODOS "Scheduled data-release workflow"); seam=main over a real store, dip.build_report faked
     def test_a_refused_old_sitting_keeps_its_report_while_the_new_one_is_stored(self) -> None:
         for name, outcome in (

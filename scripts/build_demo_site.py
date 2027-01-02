@@ -124,6 +124,7 @@ def build_demo_store(
             "readings": "lacks the DIP position of a debated reading (docs/plans/spoken-readings.md)",
             "outcome": f"holds votes judged by an older rule for the outcome ({site.dip.VOTE_OUTCOME_VERSION})",
             "matching": f"holds DIP records matched with its items by an older rule ({site.dip.DIP_MATCH_VERSION})",
+            "reactions": f"lacks the current counts of Beifall, Lachen and Zurufe ({site.zwischenrufe.VERSION})",
         }
         raise DemoFixtureError(
             f"the fixture {' and '.join(reasons[cause] for cause in site.stale_causes(report))}. "

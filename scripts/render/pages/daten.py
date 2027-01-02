@@ -31,6 +31,8 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "sitting_catalog_stand": "Zeitpunkt, zu dem die Liste in sittings bei DIP abgerufen wurde; ohne Zeile, wenn der Build die Liste nicht ganz abgerufen hat.",
     "protocol_acquisition": "Je Sitzung mit Dossier und Bestandteil (Abstimmungen, Reden, Sitzungszeiten, Profile): wie der Abruf endete und was noch fehlt.",
     "protocol_warnings": "Hinweise der Auswertung zu einer Sitzung, wie das Dossier sie zeigt: was sich nicht zuordnen ließ, was von DIP abweicht und wenn DIP mehr als eine Seite Aktivitäten lieferte.",
+    "reactions": "Wie oft das Protokoll einer Sitzung Beifall, Lachen und Zurufe vermerkt, je Fraktion oder Gruppe und Art; ohne Namen, Wortlaut und Rede.",
+    "reaction_notes": "Alle Vermerke in Klammern einer Sitzung, jeder einmal, je Art; auch die, die keine Reaktion sind oder die nicht gezählt werden.",
     "coverage_exclusions": "Sitzungen, die ganz ausgeschlossen sind, mit Grund.",
     "protocols": "Plenarprotokolle mit Dokumentnummer, Datum und offiziellen XML/PDF-Links.",
     "agenda_items": "Tagesordnungspunkte je Protokoll; ein unterbrochener und wieder aufgerufener hat eine Zeile je Abschnitt. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",

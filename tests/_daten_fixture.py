@@ -131,6 +131,8 @@ def seed_store(path: Path) -> dict[str, Any]:
                 """,
                 (now, now),
             )
+            pulse_store.persist_reactions(conn, {"xml_reactions": {
+                "sides": [["CDU/CSU", "beifall", 3], ["SPD", "zuruf_mit_worten", 2]], "kinds": [["beifall", 3], ["zuruf_mit_worten", 2]]}}, "5801")
             conn.executemany(
                 "INSERT INTO protocol_acquisition(protocol_id, component, state, acquired_at, attempted_at) VALUES (?, ?, 'complete', ?, ?)",
                 [(protocol, component, stamp, stamp)
